@@ -44,11 +44,6 @@ padding = [2, 0]
 always_trigger = true
 # help.combine_keys = false
 
-# --- Markdown ---
-# Styling for `mm --doc` and the preset docs behind `@help`
-[markdown]
-bold.fg = "Yellow"
-
 # --- Misc ---
 [matcher]
 # ansi = false # don't set to true here

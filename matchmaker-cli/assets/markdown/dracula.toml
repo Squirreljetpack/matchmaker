@@ -1,0 +1,15 @@
+# Generated from bat's `Dracula` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#8be9fd"
+bold.fg = "#ffb86c"
+italic.fg = "#ffb86c"
+inline_code.fg = "#50fa7b"
+html.fg = "#ff79c6"
+bullet.fg = "#ff79c6"
+quote.fg = "#6272a4"
+link.fg = "#f8f8f2"
+link_url.fg = "#bd93f9"
+link_url.modifier = "UNDERLINED"

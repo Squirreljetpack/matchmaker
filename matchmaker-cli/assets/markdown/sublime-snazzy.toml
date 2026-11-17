@@ -1,0 +1,14 @@
+# Generated from bat's `Sublime Snazzy` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#f8f8f2"
+bold.fg = "#f8f8f2"
+italic.fg = "#f8f8f2"
+inline_code.fg = "#f8f8f2"
+html.fg = "#5af78e"
+bullet.fg = "#f8f8f2"
+quote.fg = "#f8f8f2"
+link.fg = "#f8f8f2"
+link_url.fg = "#f8f8f2"

@@ -1,0 +1,14 @@
+# Generated from bat's `Visual Studio Dark+` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#569cd6"
+bold.fg = "#dcdcdc"
+italic.fg = "#dcdcdc"
+inline_code.fg = "#dcdcdc"
+html.fg = "#569cd6"
+bullet.fg = "#dcdcdc"
+quote.fg = "#dcdcdc"
+link.fg = "#dcdcdc"
+link_url.fg = "#dcdcdc"

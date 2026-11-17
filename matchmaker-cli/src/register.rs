@@ -7,7 +7,7 @@ use crate::{
     config::PagerConfig,
     execute::{self, ExitDetails},
     formatter::format_cli,
-    markdown::MarkdownConfig,
+    markdown::markdown_cfg,
     pager,
 };
 use cba::{bait::ResultExt, broc::CommandExt};
@@ -93,7 +93,6 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
     pub fn register_preset_help_handler(
         &mut self,
         pager: PagerConfig,
-        markdown: MarkdownConfig,
         help_factory: matchmaker::HelpFactory,
         help_config: matchmaker::config::HelpDisplayConfig,
     ) {
@@ -104,18 +103,33 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
             state.discriminant_payload = None;
             state.clear_interrupt(); // clear the payload pre-empting subsequent execute handler
 
-            let width = termimad::terminal_size().0 as usize;
-            let mut text = state
+            let width = crossterm::terminal::size().map_or(80, |(w, _)| w as usize);
+            let (mut ansi_text, images, base_dir) = state
                 .envs
                 .get("MM_OVERRIDE")
-                .and_then(|path| preset_help_text(Path::new(path), &markdown, width))
-                .unwrap_or_default();
-            if !matchmaker::utils::text::is_empty(&text) {
-                text.lines.push(Line::default());
+                .and_then(|path| preset_help_content(Path::new(path), width))
+                .map_or_else(
+                    || (String::new(), Vec::new(), None),
+                    |(doc, base_dir)| (doc.ansi, doc.images, base_dir),
+                );
+            // A rendered document ends its last line with a newline; keep one
+            // blank line between it and the generated help text.
+            if !ansi_text.is_empty() {
+                ansi_text.push('\n');
             }
-            text.lines.extend(help_factory(&help_config).lines);
-            let ansi_text = matchmaker::utils::text_to_ansi(&text);
-            crate::pager::page_text(&ansi_text, &pager);
+            let help_text = help_factory(&help_config);
+            ansi_text.push_str(&matchmaker::utils::text_to_ansi(&help_text));
+            let image_protocol = state.preview_ui.as_ref().map_or(
+                matchmaker::config::ImageProtocol::Auto,
+                matchmaker::ui::PreviewUI::image_protocol,
+            );
+            crate::pager::page_markdown(
+                &ansi_text,
+                images,
+                base_dir.as_deref(),
+                image_protocol,
+                &pager,
+            );
         });
     }
 
@@ -580,43 +594,28 @@ pub(crate) fn wait_with_timeout(mut child: Child, timeout: Duration) {
     // let _ = child.kill();
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn test_resolve_static_preview_delegates_to_help_factory() {
-        let help_config = matchmaker::config::HelpDisplayConfig::default();
-        let help_factory = |_: &matchmaker::config::HelpDisplayConfig| {
-            matchmaker::Text::from("Resolved Help Content")
-        };
-
-        // Empty text delegates to help_factory
-        let empty = matchmaker::Text::raw("");
-        let resolved = matchmaker::resolve_static_preview(&empty, &help_factory, &help_config);
-        assert_eq!(resolved.to_string(), "Resolved Help Content");
-
-        // Non-empty static text is preserved
-        let custom = matchmaker::Text::from("Custom Static Text");
-        let resolved_custom =
-            matchmaker::resolve_static_preview(&custom, &help_factory, &help_config);
-        assert_eq!(resolved_custom.to_string(), "Custom Static Text");
-    }
-}
-
-/// `@help` text: the `README.md` beside the first applied override, rendered
-/// as markdown, otherwise that file's leading `#` comment block.
-fn preset_help_text(
+/// `@help` text: rendered `README.md` beside the first applied override (or that
+/// file's leading `#` comment block) and its base directory.
+fn preset_help_content(
     override_path: &Path,
-    markdown: &MarkdownConfig,
     width: usize,
-) -> Option<Text<'static>> {
-    if let Some(readme) = override_path.parent().map(|dir| dir.join("README.md"))
+) -> Option<(
+    matchmaker_markdown::RenderedDocument,
+    Option<std::path::PathBuf>,
+)> {
+    let markdown = markdown_cfg();
+    let base_dir = override_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+    if let Some(readme) = base_dir.as_ref().map(|dir| dir.join("README.md"))
         && readme.is_file()
     {
         return std::fs::read_to_string(readme)
             .ok()
-            .map(|md| markdown.render(&md, Some(width)));
+            .map(|md| (markdown.render(&md, Some(width)), base_dir));
     }
-    comment_header(override_path).map(|md| markdown.render(&md, Some(width)))
+    comment_header(override_path).map(|md| (markdown.render(&md, Some(width)), base_dir))
 }
 
 /// The leading `#` comment block of a preset, with the marker and one following
@@ -640,4 +639,26 @@ fn comment_header(path: &Path) -> Option<String> {
         lines.pop();
     }
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_resolve_static_preview_delegates_to_help_factory() {
+        let help_config = matchmaker::config::HelpDisplayConfig::default();
+        let help_factory = |_: &matchmaker::config::HelpDisplayConfig| {
+            matchmaker::Text::from("Resolved Help Content")
+        };
+
+        // Empty text delegates to help_factory
+        let empty = matchmaker::Text::raw("");
+        let resolved = matchmaker::resolve_static_preview(&empty, &help_factory, &help_config);
+        assert_eq!(resolved.to_string(), "Resolved Help Content");
+
+        // Non-empty static text is preserved
+        let custom = matchmaker::Text::from("Custom Static Text");
+        let resolved_custom =
+            matchmaker::resolve_static_preview(&custom, &help_factory, &help_config);
+        assert_eq!(resolved_custom.to_string(), "Custom Static Text");
+    }
 }

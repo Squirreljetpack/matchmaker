@@ -1,0 +1,15 @@
+# Generated from bat's `Monokai Extended Bright` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#fd971f"
+bold.fg = "#f92672"
+italic.fg = "#f92672"
+inline_code.fg = "#ec3533"
+html.fg = "#f92672"
+bullet.fg = "#93a1a1"
+quote.fg = "#66d9ef"
+link.fg = "#ffffff"
+link_url.fg = "#a6e22e"
+link_url.modifier = "UNDERLINED"

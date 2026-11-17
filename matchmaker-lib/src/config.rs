@@ -611,7 +611,7 @@ pub struct DisplayConfig {
     #[partial(alias = "f")]
     pub frame: FrameSetting,
 
-    #[partial(recurse = "")]
+    #[partial(recurse)]
     pub style: StyleSetting,
 
     /// Indent content to match the results table.

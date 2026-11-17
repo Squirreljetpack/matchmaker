@@ -225,10 +225,10 @@ impl Doc {
     }
 }
 
-/// Builtin documentation, or a markdown file (`-` for stdin).
-fn load_doc(doc: &str) -> Result<String, String> {
+/// Builtin documentation, or a markdown file (`-` for stdin), with optional base directory.
+fn load_doc(doc: &str) -> Result<(String, Option<std::path::PathBuf>), String> {
     if let Ok(doc) = doc.parse::<Doc>() {
-        return Ok(doc.text().to_string());
+        return Ok((doc.text().to_string(), None));
     }
     if doc.is_empty() {
         return Err(format!(
@@ -241,9 +241,14 @@ fn load_doc(doc: &str) -> Result<String, String> {
         io::stdin()
             .read_to_string(&mut md)
             .map_err(|e| format!("Failed to read stdin: {e}"))?;
-        return Ok(md);
+        return Ok((md, None));
     }
-    std::fs::read_to_string(doc).map_err(|e| format!("Unknown doc `{doc}`: {e}"))
+    let md = std::fs::read_to_string(doc).map_err(|e| format!("Unknown doc `{doc}`: {e}"))?;
+    let base_dir = Path::new(doc)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+    Ok((md, base_dir))
 }
 
 /// The builtin doc names, in the order errors list them.
@@ -258,28 +263,29 @@ fn display_doc(cli: &Cli) {
     let Some(doc) = cli.doc.as_deref() else {
         return;
     };
-    let md = match load_doc(doc) {
-        Ok(md) => md,
+    #[cfg_attr(not(feature = "pager"), allow(unused_variables))]
+    let (md, base_dir) = match load_doc(doc) {
+        Ok(loaded) => loaded,
         Err(e) => {
             ebog!("{e}");
             exit(2)
         }
     };
 
-    // best effort: docs stay renderable even when the config does not parse
-    let cfg_path = cli
-        .config
-        .as_deref()
-        .map(Path::new)
-        .unwrap_or_else(|| default_config_path());
-    let width = atty::is(atty::Stream::Stdout).then(|| termimad::terminal_size().0 as usize);
-    let text = markdown::MarkdownConfig::load(cfg_path).render(&md, width);
-    let ansi = matchmaker::utils::text_to_ansi(&text);
+    // a broken markdown.toml falls back to the built-in palette
+    let width = atty::is(atty::Stream::Stdout)
+        .then(|| crossterm::terminal::size().map_or(80, |(w, _)| w as usize));
+    let doc = markdown::markdown_cfg().render(&md, width);
     if cfg!(feature = "pager") && atty::is(atty::Stream::Stdout) {
-        #[cfg(feature = "pager")]
-        crate::pager::minus_text(&ansi, &crate::config::PagerConfig::default());
+        crate::pager::page_markdown(
+            &doc.ansi,
+            doc.images,
+            base_dir.as_deref(),
+            matchmaker::config::ImageProtocol::Auto,
+            &crate::config::PagerConfig::default(),
+        );
         exit(0);
     }
-    println!("{ansi}");
+    print!("{}", doc.ansi);
     exit(0)
 }

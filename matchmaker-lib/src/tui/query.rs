@@ -113,13 +113,47 @@ mod imp {
     ///
     /// Requires raw mode so replies are not echoed or interpreted.
     pub fn startup(timeout: Duration, image_protocol: ImageProtocol) -> Result<Startup> {
+        query_tty(timeout, true, image_protocol)
+    }
+
+    /// Query graphics capabilities outside an active [`super::Tui`], managing
+    /// raw mode for the duration of the probe so replies are not echoed.
+    #[cfg(feature = "image")]
+    pub fn query_image(timeout: Duration) -> Result<ImageProtocol> {
+        struct RawModeGuard(bool);
+        impl Drop for RawModeGuard {
+            fn drop(&mut self) {
+                if self.0 {
+                    let _ = crossterm::terminal::disable_raw_mode();
+                }
+            }
+        }
+
+        let enabled = !crossterm::terminal::is_raw_mode_enabled().unwrap_or(false);
+        if enabled {
+            crossterm::terminal::enable_raw_mode()?;
+        }
+        let _guard = RawModeGuard(enabled);
+        let query = query_tty(timeout, false, ImageProtocol::Auto)?.image;
+        Ok(query
+            .protocol()
+            .map_or(ImageProtocol::Halfblocks, crate::ui::from_picker_protocol))
+    }
+
+    fn query_tty(
+        timeout: Duration,
+        query_paste: bool,
+        image_protocol: ImageProtocol,
+    ) -> Result<Startup> {
         let mut tty = OpenOptions::new()
             .read(true)
             .write(true)
             .open("/dev/tty")
             .context("Failed to open /dev/tty")?;
 
-        tty.write_all(PASTE_QUERY.as_bytes())?;
+        if query_paste {
+            tty.write_all(PASTE_QUERY.as_bytes())?;
+        }
         #[cfg(feature = "image")]
         if image_protocol != ImageProtocol::None {
             tty.write_all(image_query().as_bytes())?;
@@ -144,7 +178,8 @@ mod imp {
             let ready = {
                 let mut fds = FdSet::new();
                 fds.insert(tty.as_fd());
-                let mut tv = TimeVal::milliseconds(remaining.as_millis() as i64);
+                let mut tv =
+                    TimeVal::microseconds(remaining.as_micros().min(i64::MAX as u128) as i64);
                 select(None, &mut fds, None, None, Some(&mut tv)).context("select() failed")?
             };
             if ready == 0 {
@@ -165,7 +200,7 @@ mod imp {
 
             buf.push_str(&text);
 
-            if out.bracketed_paste.is_none() {
+            if query_paste && out.bracketed_paste.is_none() {
                 out.bracketed_paste = take_paste_report(&mut buf);
             }
             if out.cursor.is_none() {
@@ -274,6 +309,13 @@ mod imp {
             ..Startup::default()
         })
     }
+
+    #[cfg(feature = "image")]
+    pub fn query_image(_timeout: Duration) -> Result<ImageProtocol> {
+        Ok(ImageProtocol::Halfblocks)
+    }
 }
 
+#[cfg(feature = "image")]
+pub use imp::query_image;
 pub use imp::startup;

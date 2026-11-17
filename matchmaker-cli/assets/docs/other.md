@@ -124,7 +124,7 @@ Remember to escape any template specifiers, for example: `jq '((map(select(.type
 
 ### Documentation
 
-`mm --doc <DOC>` renders markdown through the [`[markdown]` skin](options.md#markdown-markdown) and pages it when a pager is available. Run `mm --doc` without a value to list the builtin docs:
+`mm --doc <DOC>` renders markdown through the [markdown skin](options.md#markdown-markdowntoml) and pages it when a pager is available. Run `mm --doc` without a value to list the builtin docs:
 
 - a builtin doc: `options`, `binds`, `template`, `execute`, `other`, `pager`, `image`
 - a path to a markdown file

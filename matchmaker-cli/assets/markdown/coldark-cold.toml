@@ -1,0 +1,14 @@
+# Generated from bat's `Coldark-Cold` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "light"
+
+header.fg = "#005a8e"
+bold.fg = "#111b27"
+italic.fg = "#111b27"
+inline_code.fg = "#006d6d"
+html.fg = "#006d6d"
+bullet.fg = "#af00af"
+quote.fg = "#111b27"
+link.fg = "#116b00"
+link_url.fg = "#755f00"

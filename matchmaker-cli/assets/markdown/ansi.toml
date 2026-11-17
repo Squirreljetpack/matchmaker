@@ -1,0 +1,13 @@
+# Generated from bat's `ansi` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "neutral"
+
+header.fg = "4"
+bold.fg = "3"
+italic.fg = "5"
+inline_code.fg = "2"
+html.fg = "1"
+quote.fg = "3"
+link.fg = "3"
+link_url.fg = "3"

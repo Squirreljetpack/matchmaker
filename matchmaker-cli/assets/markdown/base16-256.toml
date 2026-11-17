@@ -1,0 +1,14 @@
+# Generated from bat's `base16-256` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "4"
+bold.fg = "3"
+italic.fg = "5"
+inline_code.fg = "2"
+html.fg = "1"
+bullet.fg = "7"
+quote.fg = "16"
+link.fg = "16"
+link_url.fg = "16"

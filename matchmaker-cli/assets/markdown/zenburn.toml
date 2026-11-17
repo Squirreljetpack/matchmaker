@@ -1,0 +1,16 @@
+# Generated from bat's `zenburn` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#e8de9b"
+bold.fg = "#dedede"
+italic.fg = "#dedede"
+inline_code.fg = "#fed6af"
+html.fg = "#d6d7af"
+bullet.fg = "#dedede"
+bullet.modifier = "BOLD"
+quote.fg = "#dedede"
+link.fg = "#d58684"
+link_url.fg = "#4080a0"
+link_url.modifier = "UNDERLINED"

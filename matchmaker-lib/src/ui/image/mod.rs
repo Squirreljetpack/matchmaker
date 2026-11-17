@@ -81,6 +81,11 @@ impl ImageState {
         self.event_tx = Some(event_tx);
     }
 
+    /// The graphics protocol configured on the underlying picker.
+    pub fn protocol_type(&self) -> ratatui_image::picker::ProtocolType {
+        self.picker.protocol_type()
+    }
+
     /// Forget the request the pane made and the pixels built for it, reporting whether
     /// it was holding an image.
     pub fn clear(&mut self) -> bool {

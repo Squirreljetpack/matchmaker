@@ -1,0 +1,14 @@
+# Generated from bat's `Catppuccin Frappe` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#81c8be"
+bold.fg = "#e78284"
+italic.fg = "#e78284"
+inline_code.fg = "#c6d0f5"
+html.fg = "#8caaee"
+bullet.fg = "#949cbb"
+quote.fg = "#f4b8e4"
+link.fg = "#c6d0f5"
+link_url.fg = "#8caaee"

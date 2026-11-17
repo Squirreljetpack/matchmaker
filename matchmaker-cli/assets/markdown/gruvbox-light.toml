@@ -1,0 +1,14 @@
+# Generated from bat's `gruvbox-light` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "light"
+
+header.fg = "#79740e"
+bold.fg = "#af3a03"
+italic.fg = "#9d0006"
+inline_code.fg = "#b57614"
+html.fg = "#076678"
+bullet.fg = "#458588"
+quote.fg = "#8f3f71"
+link.fg = "#8f3f71"
+link_url.fg = "#8f3f71"

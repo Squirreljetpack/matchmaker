@@ -1,0 +1,16 @@
+# Generated from bat's `DarkNeon` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#fedcc5"
+bold.fg = "#e9c062"
+italic.fg = "#e9c062"
+inline_code.fg = "#578bb3"
+code_block.fg = "#578bb3"
+html.fg = "#66ccff"
+bullet.fg = "#e1d4b9"
+quote.fg = "#e1d4b9"
+link.fg = "#ffffff"
+link_url.fg = "#e18964"
+link_url.modifier = "UNDERLINED"

@@ -1,0 +1,14 @@
+# Generated from bat's `gruvbox-dark` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "dark"
+
+header.fg = "#b8bb26"
+bold.fg = "#fe8019"
+italic.fg = "#fb4934"
+inline_code.fg = "#fabd2f"
+html.fg = "#83a598"
+bullet.fg = "#458588"
+quote.fg = "#d3869b"
+link.fg = "#d3869b"
+link_url.fg = "#d3869b"

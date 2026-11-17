@@ -557,7 +557,6 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
             },
         mut exit,
         mut envs,
-        markdown,
         #[cfg(feature = "pager")]
         pager,
         base: _,
@@ -817,7 +816,6 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     );
     mm.register_preset_help_handler(
         pager_config,
-        markdown,
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_help.load(), config)),
         previewer_help_config,
     );

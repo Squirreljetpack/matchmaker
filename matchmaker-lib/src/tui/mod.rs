@@ -23,6 +23,8 @@ mod layout;
 mod query;
 mod stream;
 
+#[cfg(feature = "image")]
+pub use query::query_image;
 pub use stream::IoStream;
 
 /// Ownership of bracketed paste mode.

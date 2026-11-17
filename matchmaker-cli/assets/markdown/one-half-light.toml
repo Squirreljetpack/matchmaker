@@ -1,0 +1,14 @@
+# Generated from bat's `OneHalfLight` theme by %%CLIPS/tools/bat_markdown_themes.py.
+# Copy over `markdown.toml` in the matchmaker config directory to use it.
+
+variant = "light"
+
+header.fg = "#0184bc"
+bold.fg = "#a626a4"
+italic.fg = "#a626a4"
+inline_code.fg = "#50a14f"
+html.fg = "#e45649"
+bullet.fg = "#383a42"
+quote.fg = "#50a14f"
+link.fg = "#50a14f"
+link_url.fg = "#50a14f"

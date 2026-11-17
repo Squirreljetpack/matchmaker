@@ -364,20 +364,24 @@ back to the external pager chain `MM_PAGER` → `$PAGER` → `less` → `more`.
 - `copy_on_select`: (bool) Copy a mouse selection when the button is released
   instead of waiting for the copy key (default false).
 
-### Markdown (`markdown.`)
+### Markdown (`markdown.toml`)
 
-How markdown is rendered by `mm --doc` and by the preset docs paged from `@help`.
+How markdown is rendered by `mm --doc` and by the preset docs paged from `@help`. The styling lives in its own optional file, `markdown.toml`, in the configuration directory (next to `config.toml`; `~/.config/matchmaker` on Linux). Without it, the palette of the chosen `variant` is used. Read on first render, so edits apply to the next invocation.
 
-- `variant`: (variant) Base palette for the terminal background: `neutral` (default), `dark`, or `light`. The variant shifts the heading, code, border, and link colors.
-- `bold`, `header`, `inline_code`, `code_block`, `bullet`: [style settings](#style-settings) for those elements. `header` applies to every heading level, `bullet` is the style of list bullets. Omitted fields keep the variant's defaults.
+A palette for every bat theme ships in the repository under `matchmaker-cli/assets/markdown/`, named after the theme (`nord.toml`, `gruvbox-dark.toml`, `solarized-light.toml`, …); copy one over `markdown.toml` to switch. `%%CLIPS/tools/bat_markdown_themes.py` regenerates the whole set from the installed bat.
+
+- `variant`: Base palette for the terminal background: `neutral` (default), `dark`, or `light`. It sets the colors of every element not overridden below.
+- `header`, `bold`, `italic`, `inline_code`, `code_block`, `html`, `bullet`, `quote`, `link`, `link_url`: [style settings](#style-settings) for those elements. `header` applies to every heading level, `html` to raw HTML tags, `quote` to blockquote bars. Omitted fields keep the variant's defaults.
 
 Blocks fenced with the `mermaid` tag (flowcharts, sequence, state, class, ER, pie, gantt, mindmap, …) are drawn as Unicode box diagrams sized to the available width. A block that Mermaid cannot parse is left as source code.
 
 ```toml
-[markdown]
 variant = "dark"
-bold.fg = "LightYellow"
-header.modifier = "BOLD | ITALIC"
+header.fg = "#b8bb26"
+bold.fg = "#fe8019"
+italic.fg = "#fb4934"
+inline_code.fg = "#fabd2f"
+inline_code.bg = "#3c3836"
 ```
 
 ### Header & Footer (`header.`, `footer.`, `h`, `f`)

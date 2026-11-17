@@ -642,6 +642,17 @@ impl PreviewUI {
         self.image = picker.map(|picker| ImageState::new(self.view.generation_handle(), picker));
     }
 
+    /// Active graphics protocol resolved for preview images, or
+    /// [`ImageProtocol::None`](crate::config::ImageProtocol::None) when image
+    /// rendering is disabled.
+    pub fn image_protocol(&self) -> crate::config::ImageProtocol {
+        #[cfg(feature = "image")]
+        if let Some(image) = &self.image {
+            return crate::ui::from_picker_protocol(image.protocol_type());
+        }
+        crate::config::ImageProtocol::None
+    }
+
     /// Wake the render loop when a rebuilt protocol is ready.
     #[cfg(feature = "image")]
     pub fn set_event_sender(&mut self, event_tx: EventSender) {

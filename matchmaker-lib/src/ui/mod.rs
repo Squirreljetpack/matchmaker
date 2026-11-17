@@ -25,6 +25,18 @@ pub use results::*;
 pub use status::*; // reexport for convenience
 pub use toast::ToastUI;
 
+#[cfg(feature = "image")]
+pub(crate) const fn from_picker_protocol(
+    protocol: ratatui_image::picker::ProtocolType,
+) -> crate::config::ImageProtocol {
+    match protocol {
+        ratatui_image::picker::ProtocolType::Halfblocks => crate::config::ImageProtocol::Halfblocks,
+        ratatui_image::picker::ProtocolType::Sixel => crate::config::ImageProtocol::Sixel,
+        ratatui_image::picker::ProtocolType::Kitty => crate::config::ImageProtocol::Kitty,
+        ratatui_image::picker::ProtocolType::Iterm2 => crate::config::ImageProtocol::Iterm2,
+    }
+}
+
 pub const RESULTS_MIN_W: u16 = 5;
 pub const RESULTS_MIN_H: u16 = 1;
 

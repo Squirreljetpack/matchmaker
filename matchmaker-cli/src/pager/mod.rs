@@ -22,6 +22,10 @@ use log::info;
 use crate::config::PagerConfig;
 use crate::register::wait_with_timeout;
 
+mod markdown;
+
+pub(crate) use markdown::page_markdown;
+
 #[cfg(feature = "pager")]
 use std::{
     io::{BufRead, BufReader},
@@ -38,7 +42,7 @@ use minus::{LineNumbers, Pager, hooks::Hook, input::InputEvent};
 /// pre-populated by minus with a callback that exits the app; the former
 /// `set_exit_strategy(PagerQuit)` is deprecated).
 #[cfg(feature = "pager")]
-fn configure_pager(pager: &Pager, cfg: &PagerConfig) {
+pub(super) fn configure_pager(pager: &Pager, cfg: &PagerConfig) {
     let _ = pager.set_line_numbers(if cfg.line_numbers {
         LineNumbers::Enabled
     } else {
@@ -102,7 +106,7 @@ pub(crate) fn minus_available() -> bool {
 /// terminal. Returns `false` only when a tty sink was needed but could not be
 /// set up.
 #[cfg(feature = "pager")]
-fn configure_tty_sink(pager: &Pager) -> bool {
+pub(super) fn configure_tty_sink(pager: &Pager) -> bool {
     if atty::is(atty::Stream::Stdout) {
         return true;
     }
@@ -230,7 +234,7 @@ pub(crate) fn minus_text(text: &str, cfg: &PagerConfig) {
 }
 
 /// Feed static text to the external pager on the controlling tty.
-fn external_text(text: &str) {
+pub(super) fn external_text(text: &str) {
     let Some(pager_path) = resolve_pager() else {
         log::error!("ShowPreview: no pager found (set MM_PAGER or $PAGER)");
         return;

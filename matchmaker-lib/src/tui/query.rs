@@ -135,9 +135,12 @@ mod imp {
         }
         let _guard = RawModeGuard(enabled);
         let query = query_tty(timeout, false, ImageProtocol::Auto)?.image;
-        Ok(query
-            .protocol()
-            .map_or(ImageProtocol::Halfblocks, crate::ui::from_picker_protocol))
+        // Resolve through the picker so this agrees with what
+        // `Tui::image_picker(_, ImageProtocol::Auto)` renders with: the probe
+        // answers first, the terminal's environment hints otherwise.
+        Ok(crate::ui::from_picker_protocol(
+            crate::tui::image::detected_protocol(query),
+        ))
     }
 
     fn query_tty(
@@ -310,9 +313,13 @@ mod imp {
         })
     }
 
+    /// The console API reports no graphics capabilities, so this resolves the
+    /// same way an empty query does in [`crate::tui::Tui::image_picker`].
     #[cfg(feature = "image")]
     pub fn query_image(_timeout: Duration) -> Result<ImageProtocol> {
-        Ok(ImageProtocol::Halfblocks)
+        Ok(crate::ui::from_picker_protocol(
+            crate::tui::image::detected_protocol(super::ImageQuery::default()),
+        ))
     }
 }
 

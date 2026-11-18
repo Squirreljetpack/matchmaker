@@ -76,9 +76,8 @@ async fn main() {
 
     if let Some(image) = &cli.image {
         // The positional args are handed to the image dispatcher instead of
-        // being parsed as config overrides; `-q` keeps it from falling back to
-        // `chafa`.
-        handle_image(image, &config_args, cli.quiet > 0);
+        // being parsed as config overrides.
+        handle_image(image, &config_args, cli.config.as_deref());
     }
 
     if let Some(name) = &cli.presets {

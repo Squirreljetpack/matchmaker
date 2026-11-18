@@ -136,7 +136,11 @@ impl HeaderParser {
                     ));
                 }
                 let path = String::from_utf8_lossy(&path);
-                Some(PreviewImage::decode_path(path.as_ref(), options, id))
+                Some(PreviewImage::decode_path(
+                    Path::new(path.as_ref()),
+                    options,
+                    id,
+                ))
             }
             HeaderParser::Inline {
                 options,

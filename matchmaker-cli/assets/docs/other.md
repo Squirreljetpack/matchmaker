@@ -140,4 +140,4 @@ that range.
 - 144: No Match with a chunk error
 - 11: Start Error
 - 100: Signal to resume from BecomeOrConfirm (when emitted by spawned scripts)
-- 159: No image support (`--image` could not decode the path and `chafa` was not used)
+- 159: No image support (`--image` could not decode or display the path)

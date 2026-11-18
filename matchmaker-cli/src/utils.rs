@@ -437,25 +437,38 @@ pub fn guess_editor_cmd() -> &'static str {
 }
 
 /// Exit code for `--image` when nothing can show the path: matchmaker has no
-/// decoder for it and `chafa` is not installed (or `-q` kept the fallback from
-/// running). It does not collide with `chafa`'s own codes (`0` success, `2`
-/// failure), so a caller can tell "nothing here can show this" from "chafa tried
-/// and failed". `159` is HTTP 415 wrapped into the 0-255 an exit status carries.
+/// decoder for it, or the build/config cannot display it. `159` is HTTP 415
+/// wrapped into the 0-255 an exit status carries.
 const EXIT_NO_IMAGE_SUPPORT: i32 = 159;
 
-/// Handle `--image PATH [OPTIONS...]`. Outputs an `<MM_IMAGE>` token whose
-/// header carries `OPTIONS` when matchmaker can decode the image itself,
-/// otherwise renders it with `chafa` when installed, otherwise exits silently
-/// with [`EXIT_NO_IMAGE_SUPPORT`].
+/// Handle `--image PATH [OPTIONS...]`.
+///
+/// On a terminal the image is displayed in the interactive pager (builds with
+/// the `pager` and `image` features); when that is not possible the command
+/// exits silently with [`EXIT_NO_IMAGE_SUPPORT`].
+///
+/// When stdout is redirected the output is an `<MM_IMAGE>` token whose header
+/// carries `OPTIONS` when matchmaker can decode the image itself, otherwise it
+/// exits silently with [`EXIT_NO_IMAGE_SUPPORT`].
 ///
 /// `options` are the positional arguments that followed the path, written as
-/// `<MM_IMAGE>` header options (`hfit=fill:16 vfit=crop`). The ones `chafa`
-/// understands are translated to its flags; the rest only apply to the native
-/// renderer and are dropped for the fallback.
+/// `<MM_IMAGE>` header options (`hfit=fill:16 vfit=crop zoom=1.5`). The ones the
+/// viewer understands are applied; the rest are dropped.
 ///
-/// `quiet` (`-q`) keeps the fallback from running at all, so the path is either
-/// shown as an image or reported as unsupported.
-pub fn handle_image(path: &Path, options: &[String], quiet: bool) -> ! {
+/// `config_path` is `--config` when given, so the viewer honours the configured
+/// image protocol and pager settings.
+pub fn handle_image(path: &Path, options: &[String], config_path: Option<&Path>) -> ! {
+    if atty::is(atty::Stream::Stdout) {
+        // A terminal can draw the image itself, so there is nothing to print.
+        #[cfg(all(feature = "pager", feature = "image"))]
+        if show_image(path, options, config_path) {
+            exit(0);
+        }
+        #[cfg(not(all(feature = "pager", feature = "image")))]
+        let _ = config_path;
+        exit(EXIT_NO_IMAGE_SUPPORT);
+    }
+
     #[cfg(feature = "image")]
     if path.is_file() {
         let header_options = options.join(" ");
@@ -467,88 +480,141 @@ pub fn handle_image(path: &Path, options: &[String], quiet: bool) -> ! {
         }
     }
 
-    if !quiet && which::which("chafa").is_ok() {
-        // chafa writes cursor escapes before it fails, so its output is held
-        // back and only forwarded once it succeeded; its own status is the
-        // answer, and it exits 2 on any failure (the path is not something it
-        // can show either).
-        // chafa has no `--` separator, so a path starting with `-` is reached
-        // as `./-...` instead of being parsed as one of its flags.
-        let mut arg = path.to_path_buf();
-        if arg.as_os_str().as_encoded_bytes().starts_with(b"-") {
-            arg = Path::new(".").join(arg);
-        }
-
-        match Command::new("chafa")
-            .args(chafa_args(options))
-            .arg(&arg)
-            .output()
-        {
-            Ok(output) if output.status.success() => {
-                let mut stdout = io::stdout();
-                let _ = stdout.write_all(&output.stdout);
-                let _ = stdout.flush();
-                exit(0);
-            }
-            Ok(output) => exit(output.status.code().unwrap_or(EXIT_NO_IMAGE_SUPPORT)),
-            Err(_) => exit(EXIT_NO_IMAGE_SUPPORT),
-        }
-    }
-
     exit(EXIT_NO_IMAGE_SUPPORT);
 }
 
-/// The `chafa` flags equivalent to the `<MM_IMAGE>` header `options`.
+/// Show `path` in the interactive pager, starting in image focus.
 ///
-/// `hfit`/`vfit` cell counts become `--size=WxH`; a `fill` on both axes becomes
-/// `--stretch`, otherwise the image is scaled to fit with `--scale=max`. Options
-/// with no `chafa` counterpart (`filter`, `scroll`, `zoom`, `header_lines`) are
-/// dropped.
-fn chafa_args(options: &[String]) -> Vec<String> {
-    let mut width = None;
-    let mut height = None;
-    let (mut fill_width, mut fill_height) = (false, false);
+/// Returns `false` when nothing can be shown: the path is not a file, this build
+/// has no decoder for it, or images are switched off in the configuration. No
+/// output is produced either way; the caller decides the exit status.
+#[cfg(all(feature = "pager", feature = "image"))]
+fn show_image(path: &Path, options: &[String], config_path: Option<&Path>) -> bool {
+    use matchmaker::config::PartialImageOptions;
+    use matchmaker::preview::image::PreviewImage;
 
+    if !path.is_file() {
+        return false;
+    }
+    let Ok(image) = PreviewImage::decode_path(path, PartialImageOptions::default(), 0) else {
+        return false;
+    };
+    let (protocol, cfg) = image_settings(config_path);
+    if protocol == matchmaker::config::ImageProtocol::None {
+        return false;
+    }
+
+    crate::pager::minus_image(cli_image((*image.data).clone(), options), protocol, &cfg);
+    true
+}
+
+/// The configured image protocol and pager settings, or the defaults when the
+/// configuration cannot be read.
+///
+/// Read failures are ignored rather than logged: the viewer is silent about
+/// everything it cannot show, and a warning would end up on the screen the
+/// pager is about to own.
+#[cfg(all(feature = "pager", feature = "image"))]
+fn image_settings(
+    config_path: Option<&Path>,
+) -> (
+    matchmaker::config::ImageProtocol,
+    crate::config::PagerConfig,
+) {
+    let path = config_path.unwrap_or_else(|| crate::paths::default_config_path());
+    let config = cba::bo::load_type(path, |s| toml::from_str::<crate::config::Config>(s)).ok();
+    config.map_or_else(
+        || {
+            (
+                matchmaker::config::ImageProtocol::Auto,
+                crate::config::PagerConfig::default(),
+            )
+        },
+        |config| (config.render.preview.image.protocol, config.pager),
+    )
+}
+
+/// The `minus` image for `data` with the `<MM_IMAGE>` header `options`
+/// (`hfit=fill:16 vfit=crop zoom=1.5`) applied. Options with no `minus`
+/// counterpart (`filter`, `scroll`, `header_lines`) are ignored.
+#[cfg(all(feature = "pager", feature = "image"))]
+fn cli_image(data: minus::DynamicImage, options: &[String]) -> minus::Image {
+    let mut image = minus::Image::new(data);
     for option in options {
         let Some((key, value)) = option.split_once('=') else {
             continue;
         };
-        let (fit, cells) = match value.split_once(':') {
-            Some((fit, cells)) => (fit, cells.parse::<u16>().ok()),
-            None => (value, None),
-        };
-        // `0` and no count both mean the pane, which chafa takes from the view.
-        let cells = cells.filter(|cells| *cells > 0);
-        let fill = fit.eq_ignore_ascii_case("fill");
         match key {
-            "hfit" => {
-                width = cells;
-                fill_width = fill;
-            }
-            "vfit" => {
-                height = cells;
-                fill_height = fill;
+            "hfit" => image = image.with_width(fit_size(value)),
+            "vfit" => image = image.with_height(fit_size(value)),
+            "zoom" => {
+                if let Some(zoom) = parse_zoom(value) {
+                    image = image.with_zoom(zoom);
+                }
             }
             _ => {}
         }
     }
+    image
+}
 
-    let mut args = Vec::new();
-    if width.is_some() || height.is_some() {
-        let side = |cells: Option<u16>| cells.map_or(String::new(), |cells| cells.to_string());
-        args.push(format!("--size={}x{}", side(width), side(height)));
+/// The `minus` size for one axis from a `<MM_IMAGE>` fit value: `contain` and
+/// `fill` optionally name a cell count (`fill:16`). `fill` without a count
+/// takes the whole viewport extent on its axis rather than shrinking the image
+/// to fit inside it; anything else fits automatically, since `minus` has no
+/// cropping.
+#[cfg(all(feature = "pager", feature = "image"))]
+fn fit_size(value: &str) -> minus::ImageSize {
+    let (fit, cells) = value
+        .split_once(':')
+        .map_or((value, None), |(fit, cells)| (fit, cells.parse().ok()));
+    match (fit, cells) {
+        ("contain" | "fill", Some(cells)) if cells > 0 => minus::ImageSize::Cells(cells),
+        ("fill", None | Some(0)) => minus::ImageSize::Percent(100),
+        _ => minus::ImageSize::Auto,
     }
-    if fill_width && fill_height {
-        args.push("--stretch".to_string());
-    } else if !args.is_empty() {
-        args.push("--scale=max".to_string());
-    }
-    args
+}
+
+/// The magnification from a `<MM_IMAGE>` `zoom` value, if it is one (`1.0` or
+/// more).
+#[cfg(all(feature = "pager", feature = "image"))]
+fn parse_zoom(value: &str) -> Option<f32> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|zoom| zoom.is_finite() && *zoom >= 1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(feature = "pager", feature = "image"))]
+    #[test]
+    fn fit_size_maps_fit_values() {
+        use minus::ImageSize;
+        assert_eq!(fit_size("contain"), ImageSize::Auto);
+        assert_eq!(fit_size("contain:0"), ImageSize::Auto);
+        assert_eq!(fit_size("contain:16"), ImageSize::Cells(16));
+        assert_eq!(fit_size("fill"), ImageSize::Percent(100));
+        assert_eq!(fit_size("fill:0"), ImageSize::Percent(100));
+        assert_eq!(fit_size("fill:16"), ImageSize::Cells(16));
+        assert_eq!(fit_size("crop"), ImageSize::Auto);
+        assert_eq!(fit_size("crop:4"), ImageSize::Auto);
+        assert_eq!(fit_size("bogus:4"), ImageSize::Auto);
+        assert_eq!(fit_size("fill:much"), ImageSize::Percent(100));
+    }
+
+    #[cfg(all(feature = "pager", feature = "image"))]
+    #[test]
+    fn parse_zoom_accepts_magnifications() {
+        assert_eq!(parse_zoom("1.5"), Some(1.5));
+        assert_eq!(parse_zoom("1"), Some(1.0));
+        assert_eq!(parse_zoom("0.5"), None);
+        assert_eq!(parse_zoom("inf"), None);
+        assert_eq!(parse_zoom("nan"), None);
+        assert_eq!(parse_zoom(""), None);
+    }
 
     #[test]
     fn build_api_url_empty_target_omits_trailing_slash() {

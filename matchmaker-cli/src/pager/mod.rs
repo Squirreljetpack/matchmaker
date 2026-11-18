@@ -43,6 +43,11 @@ use minus::{LineNumbers, Pager, hooks::Hook, input::InputEvent};
 /// `set_exit_strategy(PagerQuit)` is deprecated).
 #[cfg(feature = "pager")]
 pub(super) fn configure_pager(pager: &Pager, cfg: &PagerConfig) {
+    configure_pager_with(pager, cfg, false);
+}
+
+#[cfg(feature = "pager")]
+fn configure_pager_with(pager: &Pager, cfg: &PagerConfig, lock_image_mode: bool) {
     let _ = pager.set_line_numbers(if cfg.line_numbers {
         LineNumbers::Enabled
     } else {
@@ -61,12 +66,40 @@ pub(super) fn configure_pager(pager: &Pager, cfg: &PagerConfig) {
     let _ = pager.set_prompt(prompt);
     let _ = pager.set_smart_case(cfg.smart_case);
 
+    let input_register = build_input_register(pager, cfg, lock_image_mode);
+    let _ = pager.set_input_classifier(Box::new(input_register));
+
+    let _ = pager.remove_hook(Hook::PostPagerExit, 1);
+    let _ = pager.add_hook(Hook::PostPagerExit, 1, Box::new(|_| {}));
+}
+
+#[cfg(feature = "pager")]
+fn build_input_register(
+    pager: &Pager,
+    cfg: &PagerConfig,
+    lock_image_mode: bool,
+) -> minus::input::HashedEventRegister<std::collections::hash_map::RandomState> {
     // Default bindings plus the Alt-h help binding.
     let mut input_register = minus::input::HashedEventRegister::default();
     input_register.add_help_key(&[]);
     if cfg.mouse_horizontal_scroll {
         input_register.add_horizontal_mouse_scroll();
     }
+    // The `i`-gated image controls (focus, zoom, rotate), for both markdown
+    // images and the `--image` viewer.
+    #[cfg(feature = "image")]
+    {
+        input_register.add_image_keys();
+        if lock_image_mode {
+            // Standalone image viewer starts focused and stays in image mode.
+            input_register.remove_key_events(&["i"]);
+            input_register.add_described_key_events(&["esc"], "clear selection", |_, _| {
+                InputEvent::ClearSelection
+            });
+        }
+    }
+    #[cfg(not(feature = "image"))]
+    let _ = lock_image_mode;
 
     // Copy selection to host clipboard with toast acknowledgment
     let toast_pager = pager.clone();
@@ -88,10 +121,7 @@ pub(super) fn configure_pager(pager: &Pager, cfg: &PagerConfig) {
         });
         let _ = pager.set_selection_hint("y to copy, Esc to clear");
     }
-    let _ = pager.set_input_classifier(Box::new(input_register));
-
-    let _ = pager.remove_hook(Hook::PostPagerExit, 1);
-    let _ = pager.add_hook(Hook::PostPagerExit, 1, Box::new(|_| {}));
+    input_register
 }
 
 /// Whether the interactive `minus` pager can run: stdout is a terminal, or the
@@ -233,6 +263,71 @@ pub(crate) fn minus_text(text: &str, cfg: &PagerConfig) {
     let _ = minus::dynamic_paging(pager);
 }
 
+/// The `minus` graphics backend equivalent to the configured protocol.
+///
+/// `minus` has no detection mode, so [`ImageProtocol::Auto`] and
+/// [`ImageProtocol::None`] fall back to the universally supported halfblocks;
+/// callers resolve `Auto` first and skip `None`.
+#[cfg(all(feature = "pager", feature = "image"))]
+pub(crate) const fn to_minus_protocol(
+    protocol: matchmaker::config::ImageProtocol,
+) -> minus::ImageProtocol {
+    use matchmaker::config::ImageProtocol as P;
+    match protocol {
+        P::Sixel => minus::ImageProtocol::Sixel,
+        P::Kitty => minus::ImageProtocol::Kitty,
+        P::Iterm2 => minus::ImageProtocol::Iterm2,
+        P::Halfblocks | P::Auto | P::None => minus::ImageProtocol::Halfblocks,
+    }
+}
+
+/// The `minus` graphics backend for a configured protocol, or `None` when
+/// images are disabled. [`ImageProtocol::Auto`] is resolved by probing the
+/// terminal once, falling back to halfblocks.
+#[cfg(all(feature = "pager", feature = "image"))]
+pub(super) fn resolve_minus_protocol(
+    protocol: matchmaker::config::ImageProtocol,
+) -> Option<minus::ImageProtocol> {
+    match protocol {
+        matchmaker::config::ImageProtocol::None => None,
+        matchmaker::config::ImageProtocol::Auto => Some(to_minus_protocol(
+            matchmaker::tui::query_image(Duration::from_millis(100))
+                .unwrap_or(matchmaker::config::ImageProtocol::Halfblocks),
+        )),
+        resolved => Some(to_minus_protocol(resolved)),
+    }
+}
+
+/// Show a single image fullscreen in `minus`, focused so the image keys act on
+/// it immediately: a basic image viewer.
+///
+/// Nothing is drawn for [`ImageProtocol::None`].
+#[cfg(all(feature = "pager", feature = "image"))]
+pub(crate) fn minus_image(
+    image: minus::Image,
+    protocol: matchmaker::config::ImageProtocol,
+    cfg: &PagerConfig,
+) {
+    let Some(protocol) = resolve_minus_protocol(protocol) else {
+        return;
+    };
+
+    let pager = Pager::new();
+    configure_pager_with(&pager, cfg, true);
+    if !configure_tty_sink(&pager) {
+        return;
+    }
+    let _ = pager.set_image_protocol(protocol);
+    // The page holds one image and nothing else: line numbers only shift it,
+    // and wrapping would stop a zoomed image from being panned horizontally.
+    let _ = pager.set_line_numbers(LineNumbers::Disabled);
+    let _ = pager.horizontal_scroll(true);
+    let _ = pager.set_text(" ");
+    let _ = pager.replace_with_image(0..1, image);
+    let _ = pager.set_image_focus(true);
+    let _ = minus::dynamic_paging(pager);
+}
+
 /// Feed static text to the external pager on the controlling tty.
 pub(super) fn external_text(text: &str) {
     let Some(pager_path) = resolve_pager() else {
@@ -276,4 +371,56 @@ fn resolve_pager() -> Option<OsString> {
         }
     }
     None
+}
+
+#[cfg(all(test, feature = "pager", feature = "image"))]
+mod tests {
+    use super::to_minus_protocol;
+    use matchmaker::config::ImageProtocol;
+
+    #[test]
+    fn to_minus_protocol_maps_every_protocol() {
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::Sixel),
+            minus::ImageProtocol::Sixel
+        );
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::Kitty),
+            minus::ImageProtocol::Kitty
+        );
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::Iterm2),
+            minus::ImageProtocol::Iterm2
+        );
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::Halfblocks),
+            minus::ImageProtocol::Halfblocks
+        );
+    }
+
+    #[test]
+    fn to_minus_protocol_falls_back_to_halfblocks() {
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::Auto),
+            minus::ImageProtocol::Halfblocks
+        );
+        assert_eq!(
+            to_minus_protocol(ImageProtocol::None),
+            minus::ImageProtocol::Halfblocks
+        );
+    }
+
+    #[test]
+    fn locked_image_register_unbinds_focus_toggle() {
+        let pager = minus::Pager::new();
+        let cfg = crate::config::PagerConfig::default();
+        let locked = super::build_input_register(&pager, &cfg, true);
+        let unlocked = super::build_input_register(&pager, &cfg, false);
+
+        let locked_help = locked.help_text().screen;
+        let unlocked_help = unlocked.help_text().screen;
+        assert!(unlocked_help.contains("focus image"));
+        assert!(!locked_help.contains("focus image"));
+        assert!(locked_help.contains("zoom in image"));
+    }
 }

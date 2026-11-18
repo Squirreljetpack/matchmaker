@@ -24,23 +24,28 @@ pages an arbitrary template instead of the current preview command.
 
 ### minus keybindings
 
-These are the defaults of minus 5.7. A keybinding table for all of
-minus's actions lives in the [minus documentation](https://docs.rs/minus/latest/minus/).
+These are the defaults of minus 5.7 plus the image keys matchmaker registers. A
+keybinding table for all of minus's actions lives in the [minus documentation](https://docs.rs/minus/latest/minus/).
 
-| Key                            | Action                                      |
-| ------------------------------ | ------------------------------------------- |
-| `q`, `Ctrl-c`                  | Quit the pager (always resumes the picker)  |
-| `j` / `↓`, `k` / `↑`           | Scroll one line (prefix a number to repeat) |
-| `Space`, `PageDown` / `PageUp` | Scroll one page                             |
-| `u`, `Ctrl-u` / `d`, `Ctrl-d`  | Scroll half a page                          |
-| `g` / `G`                      | Go to the top / bottom (or to line N)       |
-| `Enter`                        | Scroll N lines                              |
-| `h` / `←`, `l` / `→`           | Scroll horizontally                         |
-| `Ctrl-l`                       | Toggle line numbers                         |
-| `Ctrl-f`                       | Toggle follow mode                          |
-| `Ctrl + H`                     | Toggle line wrap                            |
-| `/`, `?`                       | Search forward / backward                   |
-| `n`, `p`                       | Jump to the next / previous match           |
+| Key                            | Action                                                |
+| ------------------------------ | ----------------------------------------------------- |
+| `q`, `Ctrl-c`                  | Quit the pager (always resumes the picker)            |
+| `j` / `↓`, `k` / `↑`           | Scroll one line (prefix a number to repeat)           |
+| `Space`, `PageDown` / `PageUp` | Scroll one page                                       |
+| `u`, `Ctrl-u` / `d`, `Ctrl-d`  | Scroll half a page                                    |
+| `g` / `G`                      | Go to the top / bottom (or to line N)                 |
+| `Enter`                        | Scroll N lines                                        |
+| `h` / `←`, `l` / `→`           | Scroll horizontally                                   |
+| `Ctrl+←` / `Ctrl+→`            | Scroll left / right by half a page                    |
+| `Ctrl-l`                       | Toggle line numbers                                   |
+| `Ctrl-f`                       | Toggle follow mode                                    |
+| `Ctrl + H`                     | Toggle line wrap                                      |
+| `/`, `?`                       | Search forward / backward                             |
+| `n`, `p`                       | Jump to the next / previous match                     |
+| `i`                            | Focus the topmost visible image, or leave image focus |
+| `+` / `-`                      | Zoom the focused image in / out                       |
+| `r` / `R`                      | Rotate the focused image CW / CCW                     |
+| `=`                            | Reset every image to its fitted size                  |
 
 ## Without the `pager` feature
 

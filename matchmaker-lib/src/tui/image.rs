@@ -29,6 +29,15 @@ where
     }
 }
 
+/// The protocol the picker ends up using for the capabilities `query` reported
+/// when the configured protocol is [`ImageProtocol::Auto`]: what the terminal
+/// answered, otherwise what its environment hints suggest (tmux, iTerm2),
+/// otherwise halfblocks.
+pub(super) fn detected_protocol(query: ImageQuery) -> ProtocolType {
+    build_picker(query, ImageProtocol::Auto)
+        .map_or(ProtocolType::Halfblocks, |picker| picker.protocol_type())
+}
+
 /// Build the picker from the capabilities the terminal reported and the
 /// configured protocol. [`ImageProtocol::None`] disables images entirely.
 fn build_picker(query: ImageQuery, protocol: ImageProtocol) -> Option<Picker> {

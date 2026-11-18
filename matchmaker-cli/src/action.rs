@@ -792,6 +792,7 @@ mod tests {
         assert_eq!(action, Action::Semantic("enter_mm".into()));
     }
 
+    #[cfg(feature = "mlua")]
     #[test]
     fn test_validate_lua() {
         let non_lua = MMAction::ExecuteOrConfirm("echo hello".into());

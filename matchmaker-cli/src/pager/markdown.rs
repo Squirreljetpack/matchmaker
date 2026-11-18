@@ -5,6 +5,8 @@ use std::path::Path;
 use crate::config::PagerConfig;
 
 use super::minus_available;
+#[cfg(all(feature = "pager", feature = "image"))]
+use super::resolve_minus_protocol;
 #[cfg(feature = "pager")]
 use super::{configure_pager, configure_tty_sink};
 #[cfg(feature = "pager")]
@@ -41,15 +43,6 @@ pub(crate) fn page_markdown(
     super::external_text(ansi);
 }
 
-#[cfg(all(feature = "pager", feature = "image"))]
-const fn to_minus_protocol(protocol: matchmaker::config::ImageProtocol) -> minus::ImageProtocol {
-    match protocol {
-        matchmaker::config::ImageProtocol::Sixel => minus::ImageProtocol::Sixel,
-        // Minus currently supports Sixel and Halfblocks; fall back cleanly for other backends.
-        _ => minus::ImageProtocol::Halfblocks,
-    }
-}
-
 /// Page rendered markdown in `minus` while asynchronously loading and sending
 /// image replacements for the resolved byte ranges.
 ///
@@ -65,19 +58,16 @@ fn minus_markdown(
     cfg: &PagerConfig,
 ) {
     #[cfg(feature = "image")]
-    let minus_protocol = if protocol == matchmaker::config::ImageProtocol::None {
-        images.clear();
+    let minus_protocol = if images.is_empty() {
         None
-    } else if !images.is_empty() {
-        let resolved = if protocol == matchmaker::config::ImageProtocol::Auto {
-            matchmaker::tui::query_image(std::time::Duration::from_millis(100))
-                .unwrap_or(matchmaker::config::ImageProtocol::Halfblocks)
-        } else {
-            protocol
-        };
-        Some(to_minus_protocol(resolved))
     } else {
-        None
+        // Probing the terminal is only worth it when there is an image to
+        // draw; without a protocol the images are dropped instead.
+        let protocol = resolve_minus_protocol(protocol);
+        if protocol.is_none() {
+            images.clear();
+        }
+        protocol
     };
 
     let pager = Pager::new();
@@ -206,8 +196,7 @@ fn decode_markdown_image(
     } else {
         Path::new(raw_path).to_path_buf()
     };
-    let path_str = path.to_str()?;
-    PreviewImage::decode_path(path_str, PartialImageOptions::default(), 0).ok()
+    PreviewImage::decode_path(&path, PartialImageOptions::default(), 0).ok()
 }
 
 #[cfg(all(feature = "pager", feature = "image"))]

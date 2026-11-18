@@ -37,13 +37,14 @@ impl PreviewImage {
     /// `options` are the display option overrides and `id` identifies the preview
     /// this belongs to.
     pub fn decode_path(
-        path: &str,
+        path: impl AsRef<Path>,
         options: PartialImageOptions,
         id: usize,
     ) -> Result<Self, String> {
-        let data = match PreviewFormat::from_path(Path::new(path)) {
+        let path = path.as_ref();
+        let data = match PreviewFormat::from_path(path) {
             #[cfg(feature = "image-svg")]
-            Some(PreviewFormat::Svg) => svg::rasterize_path(Path::new(path)),
+            Some(PreviewFormat::Svg) => svg::rasterize_path(path),
             // A path that names no image is still handed to `image`, which reports why
             // it is not one.
             _ => image::open(path).map_err(|error| error.to_string()),

@@ -13,7 +13,7 @@ use crate::{
     clap::Cli,
     config::{Config, MatcherConfig, PartialConfig, StartConfig},
     formatter::format_cli,
-    paths::{canonicalize, default_config_path, last_key_path, presets_path},
+    paths::{canonicalize, default_config_path, last_key_path},
     register::MMExt,
     sort::init_mm_sort,
     utils::{guess_editor_cmd, guess_pager_cmd},
@@ -99,12 +99,7 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
     let mut overrides = Vec::with_capacity(cli.r#override.len());
     for mut p in cli.r#override {
         if p.is_relative() && p.extension().is_none() {
-            let presets = presets_path();
-            let main_p = crate::paths::resolve_platform_path(&presets.join(&p), "main.toml");
-            let exact_os =
-                crate::paths::resolve_platform_file(&presets.join(p.with_extension("toml")));
-
-            p = if main_p.is_file() { main_p } else { exact_os };
+            p = crate::paths::preset_file(&p);
         }
         // no recursion because tail bad
         let o: PartialConfig = load_type(&p, |s| toml::from_str(s))?;

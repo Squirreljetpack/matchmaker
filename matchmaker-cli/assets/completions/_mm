@@ -21,6 +21,7 @@ _mm() {
 '-C+[Context lines rolled into each item]:N:_default' \
 '--download=[Download all presets from GitHub, or a specific subfolder / preset file]::FOLDER:_default' \
 '--image=[Print the token for an image for use with the preview image protocol]:PATH:_files' \
+'--presets=[List installed presets]::NAME:_default' \
 '--list=[Test a preset (see \`mm --doc other\`)]::N@ALIAS | N-M | N:TEMPLATE | TEMPLATE:_default' \
 '-d+[Display documentation or a markdown file]::DOC:_default' \
 '--doc=[Display documentation or a markdown file]::DOC:_default' \
@@ -31,7 +32,6 @@ _mm() {
 '--no-read[Force the default command to run]' \
 '(-v)*-q[Reduce the verbosity level]' \
 '(-q)*-v[Increase the verbosity level]' \
-'--presets[List installed presets]' \
 '--help[]' \
 '-V[Print version]' \
 '--version[Print version]' \

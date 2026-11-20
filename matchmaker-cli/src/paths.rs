@@ -174,6 +174,18 @@ pub fn resolve_platform_file(path: &Path) -> PathBuf {
     )
 }
 
+/// The file a preset name (`ps`, `zellij/session`, `man`) refers to for this
+/// platform: the platform's `main.toml` inside the named directory, otherwise
+/// the platform-prefixed `<name>.toml`. The result may not exist.
+pub fn preset_file(name: impl AsRef<Path>) -> PathBuf {
+    let presets = presets_path();
+    let main_toml = resolve_platform_path(&presets.join(name.as_ref()), "main.toml");
+    if main_toml.is_file() {
+        return main_toml;
+    }
+    resolve_platform_file(&presets.join(name.as_ref()).with_extension("toml"))
+}
+
 /// Return all installed `.toml` presets as sorted absolute paths.
 ///
 /// Files prefixed for another platform are omitted, and `base.toml` (prefixed or

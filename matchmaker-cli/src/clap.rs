@@ -65,8 +65,10 @@ pub struct Cli {
     pub image: Option<PathBuf>,
 
     /// List installed presets.
-    #[arg(long)]
-    pub presets: bool,
+    ///
+    /// With NAME, print nothing and exit 0 if that preset resolves, else 1.
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "")]
+    pub presets: Option<String>,
 
     /// Test a preset (see `mm --doc other`).
     #[arg(long, value_name = "N@ALIAS | N-M | N:TEMPLATE | TEMPLATE", num_args = 0..=1, default_missing_value = "")]
@@ -104,7 +106,11 @@ impl Cli {
                 break;
             }
 
-            if skips_matcher!("doc") || skips_matcher!("list") || skips_matcher!("download") {
+            if skips_matcher!("doc")
+                || skips_matcher!("list")
+                || skips_matcher!("download")
+                || skips_matcher!("presets")
+            {
                 return (args, Vec::new());
             }
 
@@ -140,7 +146,6 @@ impl Cli {
             // Flags
             if [
                 "--dump-config",
-                "--presets",
                 "--test-keys",
                 "--last-key",
                 "--no-read",
@@ -214,6 +219,8 @@ mod tests {
         for flag in [
             "--download",
             "--download=x.toml",
+            "--presets",
+            "--presets=ps",
             "--list",
             "--list=N@alias",
             "--doc",

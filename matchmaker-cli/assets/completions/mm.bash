@@ -53,6 +53,10 @@ _mm() {
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
+                --presets)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
                 --list)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0

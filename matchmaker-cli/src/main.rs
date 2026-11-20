@@ -81,7 +81,13 @@ async fn main() {
         handle_image(image, &config_args, cli.quiet > 0);
     }
 
-    if cli.presets {
+    if let Some(name) = &cli.presets {
+        // With a name, exit on whether that preset resolves: a hook for scripts
+        // that only need to know if `-o NAME` would find a file.
+        if !name.is_empty() {
+            exit(if preset_file(name).is_file() { 0 } else { 1 });
+        }
+
         let presets_dir = presets_path();
         match preset_paths() {
             Ok(paths) => {

@@ -6,8 +6,8 @@
 shell = ["powershell", "-NoProfile", "-Command"]
 command = '''#!lua
 local dir = path.parent(env.MM_OVERRIDE)
-local r = proc.run("mm", { "--presets" })
-if not r.ok then error("mm --presets failed: " .. r.stderr) end
+local r = proc.run("mm", { "preset", "--list" })
+if not r.ok then error("mm preset --list failed: " .. r.stderr) end
 
 -- `win.`/`unix.`/… marks the file for one platform; the preset's name is the
 -- one without the prefix (Lua patterns have no alternation).

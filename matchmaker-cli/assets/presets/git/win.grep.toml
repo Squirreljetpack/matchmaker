@@ -85,11 +85,8 @@ $rev = {1}
 $file = {2}
 git cat-file -e "${rev}:${file}" 2>$null
 if ($LASTEXITCODE -eq 0) {
-    if (Get-Command bat -ErrorAction SilentlyContinue) {
-        git show "${rev}:${file}" | bat --wrap=never --color=always -pp --file-name $file
-    } else {
-        git show --color=always "${rev}:${file}"
-    }
+    $env:PG_FILENAME = $file
+    git show "${rev}:${file}" | mm pager
 } else {
     git show --ext-diff --color=always $rev -- $file
 }

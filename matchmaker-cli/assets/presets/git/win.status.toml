@@ -68,13 +68,10 @@ $f = {1}
 git diff --quiet -- $f
 if ($LASTEXITCODE -eq 0) {
     if (Test-Path -LiteralPath $f) {
-        if (Get-Command bat -ErrorAction SilentlyContinue) {
-            bat --wrap=never --color=always -pp --file-name $f $f
-        } else {
-            Get-Content -LiteralPath $f -Encoding UTF8
-        }
+        mm pager -- $f
     } else {
-        git show "HEAD:$f"
+        $env:PG_FILENAME = $f
+        git show "HEAD:$f" | mm pager
     }
 } else {
     git diff --color=always -- $f

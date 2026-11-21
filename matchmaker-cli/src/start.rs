@@ -19,8 +19,6 @@ use crate::{
     utils::{guess_editor_cmd, guess_pager_cmd},
 };
 
-#[cfg(not(feature = "pager"))]
-use crate::config::PagerConfig;
 use cba::{
     _wbog,
     bait::{OptionExt, ResultExt, TransformExt},
@@ -52,9 +50,11 @@ use matchmaker_partial::Apply;
 
 pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config> {
     if cli.test_keys {
-        super::crokey::main();
+        crate::crokey::main();
         exit(0);
     }
+
+    let dump_config = cli.dump_config;
 
     let cfg_path = if let Some(p) = &cli.config {
         Path::new(p)
@@ -62,11 +62,16 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         default_config_path()
     };
 
-    if cli.dump_config && atty::is(atty::Stream::Stdout) {
+    if dump_config && atty::is(atty::Stream::Stdout) {
         // if stdout: dump the default cfg with comments if not existing
         if !cfg_path.exists() {
             write_str(cfg_path, crate::config::DEFAULT_CONFIG)?;
             ibog!("Config written to {cfg_path:?}");
+        }
+        let pager_path = matchmaker_pager::pager_config_path();
+        if !pager_path.exists() {
+            write_str(&pager_path, include_str!("../assets/pager.toml"))?;
+            ibog!("Pager config written to {pager_path:?}");
         }
         exit(0)
     }
@@ -166,6 +171,25 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         config.apply(partial); // resolve config.exit first
     }
 
+    if cli.last_key {
+        let path = config
+            .exit
+            .last_key_path
+            .as_deref()
+            .unwrap_or(last_key_path());
+
+        match std::fs::read_to_string(path)
+            .ok()
+            .map(|s| s.trim().to_string())
+        {
+            Some(s) if !s.is_empty() => {
+                prints!(s);
+                exit(0);
+            }
+            _ => exit(1),
+        }
+    }
+
     if !cli.args.is_empty() {
         if !atty::is(atty::Stream::Stdin) && !cli.no_read {
             eprintln!(
@@ -175,31 +199,11 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         *COMMAND_ARGS.lock().unwrap() = cli.args;
     }
 
-    // dispatch subcommands
-    if cli.last_key {
-        let path = config
-            .exit
-            .last_key_path
-            .as_deref()
-            .unwrap_or(last_key_path());
-
-        let content = std::fs::read_to_string(path)._elog();
-        if let Some(s) = content
-            && let s = s.trim()
-            && !s.is_empty()
-        {
-            prints!(s);
-            exit(0);
-        } else {
-            exit(1)
-        }
-    }
-
     if cli.fullscreen {
         config.tui.layout = None;
     }
 
-    if cli.dump_config {
+    if dump_config {
         let contents = toml::to_string_pretty(&config).expect("failed to serialize to TOML");
 
         // if piped: dump the current cfg
@@ -557,8 +561,6 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
             },
         mut exit,
         mut envs,
-        #[cfg(feature = "pager")]
-        pager,
         base: _,
     } = config;
 
@@ -804,18 +806,12 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     );
 
     // execute handlers
-    #[cfg(feature = "pager")]
-    let pager_config = pager.clone();
-    #[cfg(not(feature = "pager"))]
-    let pager_config = PagerConfig::default();
     mm.register_show_preview_handler(
         preview_command_shell.clone(),
-        pager_config.clone(),
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_exec.load(), config)),
         previewer_help_config.clone(),
     );
     mm.register_preset_help_handler(
-        pager_config,
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_help.load(), config)),
         previewer_help_config,
     );

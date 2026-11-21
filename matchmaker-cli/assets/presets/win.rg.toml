@@ -35,11 +35,8 @@ $line = {2}
 $file = {1}
 $highlightLine = ($line -split ':')[0]
 
-if (Get-Command bat -ErrorAction SilentlyContinue) {
-    bat --wrap=never --color=always -pp $highlightLine $file
-} else {
-    Get-Content -LiteralPath $file -Raw -Encoding UTF8
-}
+$env:HIGHLIGHT_LINE = $highlightLine
+mm pager -- $file
 '''
 frame = { border_type = "LightDoubleDashed", fg = "DarkGray", title = "File Contents" }
 side = "top"

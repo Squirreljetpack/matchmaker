@@ -8,8 +8,6 @@ mod list;
 mod logger;
 #[cfg(feature = "mlua")]
 mod lua;
-mod markdown;
-mod pager;
 mod parse;
 mod paths;
 mod register;
@@ -25,11 +23,9 @@ use start::*;
 use utils::*;
 
 use std::{
-    io::{self, Read, Write},
-    path::Path,
+    io::{self, Write},
     process::exit,
 };
-use strum::IntoEnumIterator;
 
 use cba::{
     _dbg, bait::ResultExt, bog::BogOkExt, bring::split::split_on_delimiter_with_doubled_escape,
@@ -46,8 +42,7 @@ use mimalloc::MiMalloc;
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-#[tokio::main(flavor = "multi_thread")]
-async fn main() {
+fn main() {
     // Classic Unix behavior: die with SIGPIPE when a downstream reader
     // (`mm ... | head`) closes the pipe, instead of surfacing EPIPE errors
     // from subsequent writes. Rust ignores the signal by default.
@@ -56,58 +51,79 @@ async fn main() {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL)
     };
 
-    let (cli, config_args) = Cli::get_partitioned_args();
+    let (cli, rest_os) = Cli::get_partitioned_args();
 
     init_logger(
         [cli.quiet, cli.verbose],
         &state_dir().join(format!("{BINARY_SHORT}.log")),
     );
-    log::debug!("{cli:?}, {config_args:?}");
+    log::debug!("{cli:?}, {rest_os:?}");
 
-    display_doc(&cli);
-    if let Some(download) = &cli.download {
-        // Empty string here means "download all"; a non-empty value is a
-        // folder name or a file preset (with or without `.toml`).
-        handle_download(
-            download,
-            &["jpg", "png", "gif", "gitignore", "gitattributes"],
-        );
+    if let Some(doc) = cli.doc {
+        display_doc(doc);
     }
 
-    if let Some(image) = &cli.image {
-        // The positional args are handed to the image dispatcher instead of
-        // being parsed as config overrides.
-        handle_image(image, &config_args, cli.config.as_deref());
-    }
+    match cli.command {
+        // `pager` owns the rest of the command line and runs before the config
+        // is loaded: a fast path that does not touch the TUI.
+        Some(Command::Pager { .. }) => matchmaker_pager::display::run(&rest_os),
+        Some(Command::Image {
+            ref path,
+            ref options,
+        }) => handle_image(path, options, cli.config.as_deref()),
+        Some(Command::Preset {
+            ref name,
+            list,
+            ref download,
+        }) => {
+            if let Some(folder) = download {
+                // Empty string here means "download all"; a non-empty value is
+                // a folder name or a file preset (with or without `.toml`).
+                handle_download(folder, &["jpg", "png", "gif", "gitignore", "gitattributes"]);
+            }
 
-    if let Some(name) = &cli.presets {
-        // With a name, exit on whether that preset resolves: a hook for scripts
-        // that only need to know if `-o NAME` would find a file.
-        if !name.is_empty() {
-            exit(if preset_file(name).is_file() { 0 } else { 1 });
-        }
-
-        let presets_dir = presets_path();
-        match preset_paths() {
-            Ok(paths) => {
-                let stdout = io::stdout();
-                let mut stdout = stdout.lock();
-                for path in paths {
-                    if writeln!(stdout, "{}", path.display()).is_err() {
-                        break;
+            if list {
+                let presets_dir = presets_path();
+                match preset_paths() {
+                    Ok(paths) => {
+                        let stdout = io::stdout();
+                        let mut stdout = stdout.lock();
+                        for path in paths {
+                            if writeln!(stdout, "{}", path.display()).is_err() {
+                                break;
+                            }
+                        }
+                        exit(0);
                     }
+                    Err(error) => {
+                        eprintln!(
+                            "failed to list presets in {}: {error}",
+                            presets_dir.display()
+                        );
+                        exit(1);
+                    }
+                }
+            }
+
+            if let Some(name) = name {
+                let path = preset_file(name);
+                if !path.is_file() {
+                    exit(1);
+                }
+                // Quiet probes only need the exit code.
+                if cli.quiet == 0 {
+                    println!("{}", path.display());
                 }
                 exit(0);
             }
-            Err(error) => {
-                eprintln!(
-                    "failed to list presets in {}: {error}",
-                    presets_dir.display()
-                );
-                exit(1);
-            }
         }
+        None => {}
     }
+
+    let config_args: Vec<String> = rest_os
+        .into_iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
 
     // get config overrides
     let partial = if config_args.is_empty() {
@@ -122,7 +138,7 @@ async fn main() {
     // get config
     let config = enter(cli, partial).__ebog();
 
-    // --list: output the command's output without starting the matcher
+    // `--list`: output the command's output without starting the matcher
     if let Some(l) = &list {
         if l.is_empty() {
             crate::list::list(config)
@@ -132,7 +148,11 @@ async fn main() {
     }
 
     // begin
-    match start(config, no_read, context).await {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    match runtime.block_on(start(config, no_read, context)) {
         Ok(_) => {
             log::debug!("Execution Complete");
         }
@@ -196,93 +216,22 @@ fn get_partial(config_args: Vec<String>) -> anyhow::Result<PartialConfig> {
     Ok(partial)
 }
 
-/// The documentation shipped with the binary. Anything else is a path.
-#[derive(Clone, Copy, strum::Display, strum::EnumIter, strum::EnumString)]
-#[strum(serialize_all = "lowercase", ascii_case_insensitive)]
-enum Doc {
-    Options,
-    Binds,
-    Template,
-    #[strum(serialize = "execute", serialize = "lua")]
-    Execute,
-    Other,
-    Pager,
-    Image,
-}
+/// Render the built-in documentation selected by `--doc` through the `pager.toml`
+/// markdown skin, paging it when stdout is a terminal.
+fn display_doc(doc: Doc) -> ! {
+    let md = doc.text();
 
-impl Doc {
-    fn text(self) -> &'static str {
-        match self {
-            Doc::Options => include_str!("../assets/docs/options.md"),
-            Doc::Binds => include_str!("../assets/docs/binds.md"),
-            Doc::Template => include_str!("../assets/docs/template.md"),
-            Doc::Execute => include_str!("../assets/docs/execute.md"),
-            Doc::Other => include_str!("../assets/docs/other.md"),
-            Doc::Pager => include_str!("../assets/docs/pager.md"),
-            Doc::Image => include_str!("../assets/docs/image.md"),
-        }
-    }
-}
-
-/// Builtin documentation, or a markdown file (`-` for stdin), with optional base directory.
-fn load_doc(doc: &str) -> Result<(String, Option<std::path::PathBuf>), String> {
-    if let Ok(doc) = doc.parse::<Doc>() {
-        return Ok((doc.text().to_string(), None));
-    }
-    if doc.is_empty() {
-        return Err(format!(
-            "`--doc` needs a builtin doc ({}), a markdown path, or `-` for stdin",
-            builtin_docs()
-        ));
-    }
-    if doc == "-" {
-        let mut md = String::new();
-        io::stdin()
-            .read_to_string(&mut md)
-            .map_err(|e| format!("Failed to read stdin: {e}"))?;
-        return Ok((md, None));
-    }
-    let md = std::fs::read_to_string(doc).map_err(|e| format!("Unknown doc `{doc}`: {e}"))?;
-    let base_dir = Path::new(doc)
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(Path::to_path_buf);
-    Ok((md, base_dir))
-}
-
-/// The builtin doc names, in the order errors list them.
-fn builtin_docs() -> String {
-    Doc::iter()
-        .map(|doc| doc.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn display_doc(cli: &Cli) {
-    let Some(doc) = cli.doc.as_deref() else {
-        return;
-    };
-    #[cfg_attr(not(feature = "pager"), allow(unused_variables))]
-    let (md, base_dir) = match load_doc(doc) {
-        Ok(loaded) => loaded,
-        Err(e) => {
-            ebog!("{e}");
-            exit(2)
-        }
-    };
-
-    // a broken markdown.toml falls back to the built-in palette
+    // a broken pager.toml falls back to the built-in palette
     let width = atty::is(atty::Stream::Stdout)
         .then(|| crossterm::terminal::size().map_or(80, |(w, _)| w as usize));
-    let doc = markdown::markdown_cfg().render(&md, width);
+    let pager_cfg = matchmaker_pager::pager_cfg();
+    let doc = pager_cfg.markdown.render(md, width);
     if cfg!(feature = "pager") && atty::is(atty::Stream::Stdout) {
-        crate::pager::page_markdown(
-            &doc.ansi,
-            doc.images,
-            base_dir.as_deref(),
-            matchmaker::config::ImageProtocol::Auto,
-            &crate::config::PagerConfig::default(),
-        );
+        #[cfg(feature = "image")]
+        let protocol = pager_cfg.image_protocol;
+        #[cfg(not(feature = "image"))]
+        let protocol = matchmaker::config::ImageProtocol::Auto;
+        matchmaker_pager::page_markdown(&doc.ansi, doc.images, None, protocol, pager_cfg);
         exit(0);
     }
     print!("{}", doc.ansi);

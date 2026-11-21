@@ -26,11 +26,7 @@ scroll.index = "pos"
 [[preview.layout]]
 command = '''
 line={2}
-if command -v bat >/dev/null 2>&1; then
-    bat --wrap=never --color=always -pp --highlight-line ${line%%:*} {1}
-else
-    cat {1}
-fi
+HIGHLIGHT_LINE=${line%%:*} mm pager -- {1}
 '''
 frame = { border_type = "LightDoubleDashed", fg = "DarkGray", title = "File Contents" }
 side = "top"

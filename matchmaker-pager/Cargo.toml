@@ -1,0 +1,47 @@
+[package]
+name = "matchmaker-pager"
+version = "0.1.9"
+authors = ["Squirreljetpack"]
+categories = ["command-line-utilities"]
+edition = "2024"
+keywords = ["pager", "markdown", "minus", "terminal"]
+license = "AGPL-3.0-only"
+repository = "https://github.com/Squirreljetpack/matchmaker"
+description = "Fullscreen pager, markdown renderer, and image viewer shared by matchmaker"
+
+[dependencies]
+cli_boilerplate_automation = { workspace = true, features = ["serde", "bring", "dirs"] }
+matchmaker-lib = { workspace = true }
+matchmaker-markdown = { path = "../../matchmaker-markdown", optional = true }
+
+atty = "0.2.14"
+crossterm = { version = "0.29", optional = true }
+log = "0.4"
+notify = { version = "8.2.0", optional = true }
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.1"
+which = "8.0"
+
+base64 = { version = "0.23.1", optional = true }
+minus = { package = "matchmaker-minus", version = "5.*", features = ["dynamic_output", "search"], optional = true }
+
+[lints]
+workspace = true
+
+[features]
+default = ["minus", "bat", "tail", "markdown", "image", "image-svg", "osc52"]
+# Interactive pager: `minus` plus the hooks and TTY sink setup.
+minus = ["dep:minus"]
+# `bat` passthrough, `PG_*` env parsing, and the no-bat line-window fallback.
+bat = []
+# Live file tailing for `mm pager +F` / `+NF`.
+tail = ["dep:notify"]
+# Markdown rendering (and inline markdown images with `image`).
+markdown = ["dep:crossterm", "dep:matchmaker-markdown"]
+# Image previews via the `<MM_IMAGE>` preview header and the interactive pager.
+image = ["matchmaker-lib/image", "minus?/image"]
+# SVG previews, rasterized with resvg.
+image-svg = ["image", "matchmaker-lib/image-svg"]
+image-all = ["image", "image-svg", "matchmaker-lib/image-all"]
+# Built-in OSC 52 host clipboard writer.
+osc52 = ["dep:base64"]

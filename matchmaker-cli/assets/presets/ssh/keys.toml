@@ -16,7 +16,7 @@ show = true
 
 [[preview.layout]]
 command = '''
-bat --wrap=never --color=always -pp {1}
+mm pager -- {1}
 echo
 ssh-keygen -lf {1} -E sha256
 '''

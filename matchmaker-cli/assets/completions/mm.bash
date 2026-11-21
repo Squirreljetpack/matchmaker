@@ -16,6 +16,15 @@ _mm() {
             ",$1")
                 cmd="mm"
                 ;;
+            mm,image)
+                cmd="mm__subcmd__image"
+                ;;
+            mm,pager)
+                cmd="mm__subcmd__pager"
+                ;;
+            mm,preset)
+                cmd="mm__subcmd__preset"
+                ;;
             *)
                 ;;
         esac
@@ -23,7 +32,7 @@ _mm() {
 
     case "${cmd}" in
         mm)
-            opts="-o -F -C -q -v -d -V --config --override --dump-config --test-keys --last-key --no-read --download --image --presets --list --doc --help --version"
+            opts="-o -F -C -q -v -d -V --config --override --dump-config --test-keys --last-key --no-read --list --doc --help --version preset image pager"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -45,27 +54,73 @@ _mm() {
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                --download)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                --image)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                --presets)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
                 --list)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
                 --doc)
-                    COMPREPLY=($(compgen -f "${cur}"))
+                    COMPREPLY=($(compgen -W "options binds template execute other pager image" -- "${cur}"))
                     return 0
                     ;;
                 -d)
+                    COMPREPLY=($(compgen -W "options binds template execute other pager image" -- "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__image)
+            opts="-q -v --config --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --config)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__pager)
+            opts="-q -v --config --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --config)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__preset)
+            opts="-q -v --list --download --config --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --download)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --config)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;

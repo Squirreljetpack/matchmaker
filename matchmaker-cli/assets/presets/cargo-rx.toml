@@ -78,11 +78,7 @@ if [ {kind} = "target" ]; then
   fi
 else
   [ -e "$f" ] || f="${f%???}/main.rs"
-  if command -v bat >/dev/null 2>&1; then
-    bat --wrap=never --color=always -pp "$f"
-  else
-    cat "$f"
-  fi
+  mm pager -- "$f"
 fi
 '''
 
@@ -108,6 +104,6 @@ fi
 "ctrl-1" = "@summary"
 
 "@summary" = '''Execute(
-  $PAGER "$(dirname -- "$(dirname -- {file})")/Cargo.toml"
+  mm pager -- "$(dirname -- "$(dirname -- {file})")/Cargo.toml"
 )
 '''

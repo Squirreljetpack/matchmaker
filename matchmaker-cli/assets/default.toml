@@ -1,9 +1,9 @@
 [[preview.layout]]
 command = '''
-mm -q --image {1} && exit 0
-if command -v fs >/dev/null 2>&1; then
-    fs :tool pg -- {1}
-elif [ -d {1} ]; then
+if command -v mm >/dev/null 2>&1; then
+    mm -q pager -- {1} && exit 0
+fi
+if [ -d {1} ]; then
     if command -v eza >/dev/null 2>&1; then
         eza --color=always -T -L 2 -- {1}
     else

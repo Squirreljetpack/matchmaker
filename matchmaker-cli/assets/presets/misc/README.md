@@ -11,7 +11,7 @@ mm -o misc/tabby-select
 ```
 
 Requirements: `zsh`, `curl`, `jq`, and `fd`. The preview can use `fs`, `fx`,
-`ds`, and `$PAGER` when installed. Set `TABBY_API_KEY`; the picker refuses to
+and `ds` when installed. Set `TABBY_API_KEY`; the picker refuses to
 start without it. The server defaults to `http://localhost:5000/tabby`; set
 `TS_ADDRESS` to another base address. Local files are read from
 `$LLMdir` (default `~/models`), specifically `models/exl2`, `loras`, and
@@ -30,5 +30,5 @@ unloads a LoRA.
 
 The preview shows the local directory when `fs` is available, the API status,
 and the raw response from the Tabby `/v1/model` endpoint. `alt-l` previews a
-local entry's `README.md` with `$PAGER`, `f2` shows disk usage, and `?` cycles
+local entry's `README.md`, `f2` shows disk usage, and `?` cycles
 preview layouts.

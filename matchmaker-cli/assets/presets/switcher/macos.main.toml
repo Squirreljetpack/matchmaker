@@ -69,7 +69,7 @@ if ! [[ -f "$tmp_icon" ]]; then
     sips -s format png "$icon_path" --out "$tmp_icon" >/dev/null 2>&1
 fi
 
-[[ -f "$tmp_icon" ]] && mm --image "$tmp_icon" hfit=contain:$COLUMNS vfit=contain:10
+[[ -f "$tmp_icon" ]] && mm image "$tmp_icon" hfit=contain:$COLUMNS vfit=contain:10
 '''
 side = "right"
 percentage = 40

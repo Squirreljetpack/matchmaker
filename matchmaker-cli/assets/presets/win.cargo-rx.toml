@@ -106,11 +106,7 @@ if ({kind} -eq 'target') {
     }
 } else {
     if (-not (Test-Path -LiteralPath $f)) { $f = ($f -replace '\.rs$', '') + '/main.rs' }
-    if (Get-Command bat -ErrorAction SilentlyContinue) {
-        bat --wrap=never --color=always -pp $f
-    } else {
-        Get-Content -LiteralPath $f -Encoding UTF8
-    }
+    mm pager -- $f
 }
 '''
 
@@ -132,7 +128,5 @@ return "Become(cargo run " .. sub .. " " .. cur[2] .. flags .. " {$0})"
 
 "@summary" = '''Execute(
 $manifest = Join-Path (Split-Path -Parent (Split-Path -Parent {file})) 'Cargo.toml'
-# `PAGER` is often multi-word (`bat --style=plain`): split it before calling
-$pager = $(if ($env:PAGER) { $env:PAGER } else { 'more' }) -split '\s+'
-& $pager[0] @($pager | Select-Object -Skip 1) $manifest
+mm pager -- $manifest
 )'''

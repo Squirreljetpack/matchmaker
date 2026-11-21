@@ -55,7 +55,7 @@ always_trigger = false
 [[preview.layout]]
 command = '''
 if git diff --quiet -- {1}; then
-  if [ -e {1} ]; then $PAGER {1}; else git show HEAD:{1}; fi
+  if [ -e {1} ]; then mm pager -- {1}; else git show HEAD:{1} | PG_FILENAME={1} mm pager; fi
 else
   git diff --color=always -- {1}
 fi

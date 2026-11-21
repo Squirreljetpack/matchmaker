@@ -1,0 +1,62 @@
+# Pager configuration for `mm pager`, `ShowPreview`, `@help`, and `mm --doc`.
+
+# Extra arguments passed to `bat` when colorizing text. An empty list pages the
+# plain text instead.
+bat_opts = ["--color=always", "--style=changes"]
+
+# Show line numbers in the pager.
+line_numbers = false
+
+# Start the pager in follow mode (auto-scroll as new output arrives).
+follow = false
+
+# Footer prompt text. Unset shows "alt-h for help, q to quit"; "" hides it.
+# prompt = "alt-h for help, q to quit"
+
+# Start with line wrapping off.
+horizontal_scroll = true
+
+# Enable horizontal mouse wheel scrolling (`scroll:left` / `scroll:right`).
+mouse_horizontal_scroll = false
+
+# Lowercase queries match case-insensitively; queries with an uppercase
+# character stay case-sensitive.
+smart_case = true
+
+# Highlight lines changed in git when `mm pager` pages a file.
+smart_changes = false
+
+# Copy the mouse selection on release instead of waiting for `y`.
+copy_on_select = false
+
+# Command that lists a directory; the path is appended as the final argument.
+# An empty list disables it, leaving `mm pager` with nothing to show for a
+# directory.
+# display_directory = ["ls", "--color=always", "--"]
+display_directory = []
+
+# Graphics protocol of the image viewer: auto, halfblocks, sixel, kitty, iterm2,
+# or none.
+# image_protocol = "auto"
+
+[markdown]
+# How markdown is rendered by `mm --doc`, `@help`, and `mm pager`.
+# A palette for every bat theme ships in `matchmaker-cli/assets/markdown/`;
+# copy one of those files over this one to use it.
+#
+# Base palette for the terminal background: neutral, dark, or light.
+# variant = "neutral"
+
+# Style settings layered over the variant defaults; see `mm --doc options`.
+# header.fg = "#b8bb26"
+# header.modifier = "BOLD"
+# bold.fg = "#fe8019"
+# italic.fg = "#928374"
+# inline_code.fg = "#fabd2f"
+# inline_code.bg = "#3c3836"
+# code_block.fg = "#ebdbb2"
+# html.fg = "#fb4934"
+# bullet.fg = "#b8bb26"
+# quote.fg = "#928374"
+# link.fg = "#83a598"
+# link_url.fg = "#458588"

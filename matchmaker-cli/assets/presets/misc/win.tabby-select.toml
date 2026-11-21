@@ -124,7 +124,7 @@ frame = { title = "API Response" }
 
 [binds]
 "alt-l" = '''RunPreview(
-if ({type} -notlike 'api-*') { Get-Content -LiteralPath (Join-Path (Split-Path -Parent {file}) 'README.md') -Encoding UTF8 }
+if ({type} -notlike 'api-*') { mm pager -- (Join-Path (Split-Path -Parent {file}) 'README.md') }
 )'''
 # disk size
 "f2" = '''Preview(

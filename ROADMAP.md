@@ -43,5 +43,5 @@ presets should probably pin start.shell/previewer.shell
 - Indentation style setting: active or first or custom: decided on active.
 - Does render refs (statusUI, overlay?) improve performance?
 - frame_style leaks into border_style (not planned: ratatui's design)
-- chafa has better character renderer, if our protocol is half_blocks, mm --image would technically work better by preferring chafa
+- chafa has better character renderer, if our protocol is half_blocks, mm image would technically work better by preferring chafa
 - preview show is determined 2 different ways, on show_condition, and after layout wrt to results

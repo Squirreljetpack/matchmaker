@@ -165,7 +165,7 @@ relative path:
   every preview layout.
 - Keep images local to the repository. Do not link to a personal branch, a
   GitHub blob URL, or an external host.
-- `mm --download` fetches top-level preset files and skips images, so the README
+- `mm preset --download` fetches top-level preset files and skips images, so the README
   must remain useful without them.
 
 A single screenshot renders at its natural size, so keep the markdown form. The
@@ -228,7 +228,7 @@ zellij/unix.base.toml zellij/unix.session.toml
 
 The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and
 `unix.` (both unixes). A platform keeps the files prefixed for itself and
-ignores the others, so `mm --presets` never lists another platform's presets
+ignores the others, so `mm preset --list` never lists another platform's presets
 nor the plain file that a variant of the same name shadows, and `-o <name>`,
 `base =`, and `--download` all resolve to this platform's spelling first and
 the plain file last:
@@ -284,8 +284,8 @@ console code page and re-splits it on newlines, which corrupts non-ASCII data.
 
 ## Distribution
 
-`mm --download <folder>` downloads a folder's top-level files;
-`mm --download <file>.toml` downloads a single preset. `mm --download` with no
+`mm preset --download <folder>` downloads a folder's top-level files;
+`mm preset --download <file>.toml` downloads a single preset. `mm preset --download` with no
 argument downloads everything, and `mm -o presets` opens the preset picker.
 
 Executability after download is heuristic, not git-based: files with a valid

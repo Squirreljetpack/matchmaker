@@ -24,11 +24,7 @@ shell = ["powershell", "-NoProfile", "-Command"]
 [[preview.layout]]
 command = '''
 $key = {1}
-if (Get-Command bat -ErrorAction SilentlyContinue) {
-    bat --wrap=never --color=always -pp $key
-} else {
-    Get-Content -LiteralPath $key -Raw -Encoding UTF8
-}
+mm pager -- $key
 Write-Output ''
 ssh-keygen -lf $key -E sha256
 '''

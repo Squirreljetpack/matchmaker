@@ -18,9 +18,6 @@ prompt_style.fg = "Cyan"
 [columns]
 split = "tsv"
 
-[envs]
-CATcmd = { value = 'command -v bat >/dev/null 2>&1 && echo bat --wrap=never --color=always -pp || echo cat', exec = true, force = true }
-
 [preview]
 wrap = false
 show = true

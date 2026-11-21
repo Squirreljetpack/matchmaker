@@ -42,9 +42,5 @@ show = true
 
 [[preview.layout]]
 command = '''
-if command -v bat >/dev/null 2>&1; then
-    bat --color=always -pp -l toml {file}
-else
-    cat {file}
-fi
+mm pager -- {file}
 '''

@@ -31,21 +31,23 @@ Every command string (except preview layout commands) is classified into one of 
 
 ## Feature & Action Support Matrix
 
-Different contexts in Matchmaker use command strategies in specific ways:
+Different contexts in Matchmaker run commands and differ in what they do with the result:
 
-| Context / Action                                          | Shell | `@file` | `#!lua` | `@file.lua` | Output / Result Handling                                         |
-| :-------------------------------------------------------- | :---: | :-----: | :-----: | :---------: | :--------------------------------------------------------------- |
-| `Execute`, `ExecuteSilent`, `ExecuteAsync`, `ExecuteThen` |   ✓   |    ✓    |    ✓    |      ✓      | Exit code determining success / continuation                     |
-| `ExecuteOrConfirm`, `ExecuteAndQuit`                      |   ✓   |    ✓    |    ✓    |      ✓      | Exit code determining prompt vs. quit policy                     |
-| `Become`, `BecomeSilent`                                  |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File `exec`s; Lua runs in-process then exits with its code |
-| `BecomeOrConfirm`, `BecomeOrResume`                       |   ✓   |    ✓    |    ✓    |      ✓      | Exit code feeds the quit/prompt/resume policy (`100` resumes)    |
-| `Copy`, `CopyAsync`                                       |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File captures `stdout`; Lua uses script **return value**   |
-| `Transform`, `TransformConfig`                            |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File parses `stdout`; Lua parses script **return value**   |
-| `start.command` & `Reload` / `ReloadNext` / `ReloadPrev`  |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File reads piped `stdout`; Lua calls global `inject(line)` |
-| `start.directory` (when `exec = true`)                    |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File captures `stdout`; Lua uses script **return value**   |
-| Dynamic `[envs]` (when `exec = true`)                     |   ✓   |    ✓    |    ✓    |      ✓      | Shell/File captures `stdout`; Lua uses script **return value**   |
-| `--list` & `--list=<ARG>`                                 |   ✓   |    ✓    |    ✓    |      ✓      | Runs command directly outside TUI                                |
-| **`preview.layout[].command`**                            | **✓** |  **—**  |  **—**  |    **—**    | **Strictly Shell execution with `{}` template expansion**        |
+| Context / Action                                          | Output / Result Handling                                      |
+| :-------------------------------------------------------- | :------------------------------------------------------------ |
+| `Execute`, `ExecuteSilent`, `ExecuteAsync`, `ExecuteThen` | Exit code determines success / continuation                   |
+| `ExecuteOrConfirm`, `ExecuteAndQuit`                      | Exit code determines prompt vs. quit policy                   |
+| `Become`, `BecomeSilent`                                  | Replaces the process; the command's exit code becomes `mm`'s  |
+| `BecomeOrConfirm`, `BecomeOrResume`                       | Exit code feeds the quit/prompt/resume policy (`100` resumes) |
+| `Copy`, `CopyAsync`                                       | Captures the command's output                                 |
+| `Transform`, `TransformConfig`                            | Parses the command's output                                   |
+| `start.command` & `Reload` / `ReloadNext` / `ReloadPrev`  | Reads the command's output as lines                           |
+| `start.directory` (when `exec = true`)                    | Captures the command's output                                 |
+| Dynamic `[envs]` (when `exec = true`)                     | Captures the command's output                                 |
+| `--list` & `--list=<ARG>`                                 | Runs the command directly, outside the TUI                    |
+
+> [!NOTE]
+> `preview.layout[].command` is the exception: it is always run as a shell command with `{}` template expansion, so the `@file`, `@./file` and `#!lua` prefixes are not interpreted there.
 
 ---
 

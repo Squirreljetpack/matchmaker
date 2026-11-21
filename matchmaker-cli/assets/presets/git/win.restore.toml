@@ -174,11 +174,8 @@ if ($paths.Count -gt 0) {
         }
         git cat-file -e "${ref}:$rel" 2>$null
         if ($LASTEXITCODE -eq 0) {
-            if (Get-Command bat -ErrorAction SilentlyContinue) {
-                git show "${ref}:$rel" | bat --wrap=never --color=always -pp --file-name $rel
-            } else {
-                git show --color=always "${ref}:$rel"
-            }
+            $env:PG_FILENAME = $rel
+            git show "${ref}:$rel" | mm pager
         } else {
             Write-Output "fatal: path '$rel' does not exist in $ref"
         }

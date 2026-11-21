@@ -84,7 +84,7 @@ frame = { title = "Extension Info" }
 
 [[preview.layout]]
 command = '''
-bat --wrap=never --color=always -pp -l md <<'EOF'
+PG_LANG=md mm pager <<'EOF'
 This preset reads `~/.pi/agent/mm_extensions` (`MM_EXTENSIONS_FILE`) for your desired extension setup.
 The rows shown may not reflect your current pi settings! Trigger `@reconcile` (ctrl-r) to update the file to reflect your current extension settings for this project.
 `@accept` to toggle extensions.
@@ -103,7 +103,7 @@ if [ -n {1} ]; then
     if d="$("$base"/pi_extensions_preview.py --dir {1} 2>/dev/null)" && [ -n "$d" ]; then
         for readme in README.md readme.md; do
             if [ -f "$d/$readme" ]; then
-                bat --wrap=never --color=always -pp -l md -- "$d/$readme"
+                mm pager -- "$d/$readme"
                 break
             fi
         done
@@ -143,11 +143,11 @@ subprocess.run([*shlex.split(editor), str(target)])
 
 "@set global" = [
     'ExecuteOrConfirm(@pi_extensions_set.py global)',
-    'RunPreview(cat ~/.pi/agent/settings.json)',
+    'RunPreview(mm pager ~/.pi/agent/settings.json)',
 ]
 "@set local" = [
     'ExecuteOrConfirm(@pi_extensions_set.py local)',
-    'RunPreview(cat .pi/settings.json)',
+    'RunPreview(mm pager .pi/settings.json)',
 ]
 
 # show the project-local pi settings followed by the global pi settings
@@ -155,7 +155,7 @@ subprocess.run([*shlex.split(editor), str(target)])
     for f in .pi/settings.json "$HOME/.pi/agent/settings.json"; do
         [[ -e "$f" ]] &&
         echo "===== $f =====" &&
-        cat -- "$f" 2>/dev/null
+        mm pager "$f" 2>/dev/null
         echo
     done
 )'''

@@ -63,13 +63,6 @@ pub struct Config {
     #[serde(default)]
     pub exit: ExitConfig,
 
-    // configure the pager used by ShowPreview (pages the current preview command
-    // fullscreen via `minus`); skipped by the partial macro
-    #[partial(skip)]
-    #[cfg(feature = "pager")]
-    #[serde(default)]
-    pub pager: PagerConfig,
-
     /// The preset this file inherits from: only supported on overrides and with
     /// one nesting level. An empty value marks a patch, which inherits nothing.
     #[serde(default)]
@@ -187,31 +180,6 @@ impl Default for Config {
     fn default() -> Self {
         toml::from_str(DEFAULT_CONFIG).unwrap()
     }
-}
-
-/// Knobs for the `ShowPreview` pager (`[pager]` section).
-///
-/// Only present when the `pager` feature is enabled; without it, `ShowPreview`
-/// falls back to the external pager chain `MM_PAGER -> $PAGER -> less -> more`.
-#[cfg_attr(not(feature = "pager"), allow(dead_code))]
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PagerConfig {
-    /// Show line numbers in the pager.
-    pub line_numbers: bool,
-    /// Start the pager in follow mode (auto-scroll as new output arrives).
-    pub follow: bool,
-    /// Footer prompt text shown by the pager.
-    pub prompt: Option<String>,
-    /// Always enable horizontal scrolling (Ctrl+h still toggles it).
-    pub horizontal_scroll: bool,
-    /// Enable horizontal mouse wheel scrolling (`scroll:left` / `scroll:right`).
-    pub mouse_horizontal_scroll: bool,
-    /// Queries with no uppercase chars match case-insensitively; queries
-    /// with uppercase remain case-sensitive.
-    pub smart_case: bool,
-    /// Copy selection immediately on mouse release instead of waiting for explicit key.
-    pub copy_on_select: bool,
 }
 
 #[cfg(test)]

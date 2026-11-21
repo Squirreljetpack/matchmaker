@@ -28,11 +28,7 @@ output = "{=name}"
 [[preview.layout]]
 command = '''
 info=$(pacman -Qi {name} 2>/dev/null || pacman -Si {name} 2>/dev/null)
-if command -v bat >/dev/null 2>&1; then
-    printf '%s\n' "$info" | bat --color=always --wrap=never -pp -l yaml
-else
-    printf '%s\n' "$info"
-fi
+printf '%s\n' "$info" | PG_LANG=yaml mm pager
 '''
 frame = { title = "Package Info" }
 

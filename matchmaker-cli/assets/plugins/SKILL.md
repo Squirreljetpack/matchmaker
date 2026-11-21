@@ -20,7 +20,7 @@ mm --doc template
 mm -o <preset_path> --dump-config | cat
 ```
 
-If the request is ambiguous, clarify the input source, accepted output, target platforms, and whether the preset may modify files or execute destructive commands before writing it. You may be able to list existing presets on the user's system with `mm --presets` and use them as examples.
+If the request is ambiguous, clarify the input source, accepted output, target platforms, and whether the preset may modify files or execute destructive commands before writing it. You may be able to list existing presets on the user's system with `mm preset --list` and use them as examples.
 
 ## Preset model
 
@@ -107,7 +107,7 @@ rg.toml               win.rg.toml
 zellij/unix.session.toml
 ```
 
-The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm --presets` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm --download` resolve to this platform's spelling first and the plain file last. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
+The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm preset --list` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm preset --download` resolve to this platform's spelling first and the plain file last. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
 
 Shell payloads need a pin, because an empty `shell` falls to a startup heuristic that can find `cmd.exe` instead of PowerShell:
 
@@ -126,7 +126,7 @@ shell = ["powershell", "-NoProfile", "-Command"]
 Use one or more `[[preview.layout]]` entries for distinct views. Keep each command focused:
 
 - A full definition/details view should show the selected item's relevant fields and report missing installations clearly.
-- A source or documentation view can use `bat` when available, with a plain `cat`/Python fallback.
+- Use `mm pager` in place of `bat` (with `PG_LANG`/`PG_FILENAME` for stdin); don't override a command's own pager.
 
 Note that `[preview]` and `[previewer]` are different sections. Consult `mm --doc options`.
 

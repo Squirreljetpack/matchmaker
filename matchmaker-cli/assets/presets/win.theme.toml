@@ -55,10 +55,5 @@ shell = ["powershell", "-NoProfile", "-Command"]
 
 [[preview.layout]]
 command = '''
-$f = {file}
-if (Get-Command bat -ErrorAction SilentlyContinue) {
-    bat --color=always -pp -l toml $f
-} else {
-    Get-Content -LiteralPath $f -Encoding UTF8
-}
+mm pager -- {file}
 '''

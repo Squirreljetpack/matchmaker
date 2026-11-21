@@ -4,6 +4,7 @@ members = [
     "matchmaker-cli",
     "matchmaker-lib",
     "matchmaker-mlua-bindings",
+    "matchmaker-pager",
     "matchmaker-partial",
     "matchmaker-partial-macros",
 ]
@@ -12,6 +13,7 @@ members = [
 [patch.crates-io]
 matchmaker-lib = { path = "./matchmaker-lib" }
 matchmaker-mlua-bindings = { path = "./matchmaker-mlua-bindings" }
+matchmaker-pager = { path = "./matchmaker-pager" }
 matchmaker-partial = { path = "./matchmaker-partial" }
 matchmaker-partial-macros = { path = "./matchmaker-partial-macros" }
 
@@ -19,6 +21,7 @@ matchmaker-partial-macros = { path = "./matchmaker-partial-macros" }
 cli_boilerplate_automation = { version = "0.*", features = ["serde", "bring", "dirs"] }
 matchmaker-lib = { version = "0.*" }
 matchmaker-mlua-bindings = { version = "0.*" }
+matchmaker-pager = { version = "0.*" }
 matchmaker-partial = { version = "0.*" }
 matchmaker-partial-macros = { version = "0.*", default-features = false }
 nucleo = { package = "matchmaker-nucleo", version = "0.1.*" }

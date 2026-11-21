@@ -14,8 +14,8 @@ mm -o ssh/tailscale
 ```
 
 Requirements: `ssh`, `ssh-keygen`, and `ssh-keyscan`. The hosts preview also
-uses `nc` and `ping`, and the tailscale picker needs the `tailscale` CLI. `bat`
-is optional for key previews, and `$EDITOR` is used when editing files.
+uses `nc` and `ping`, and the tailscale picker needs the `tailscale` CLI.
+`$EDITOR` is used when editing files.
 
 ## Presets
 

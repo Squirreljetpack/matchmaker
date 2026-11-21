@@ -36,7 +36,7 @@ frame = { title = "Container Logs" }
 "@exec" = "Execute(kubectl exec -it --namespace {namespace} {name} -- bash || kubectl exec -it --namespace {namespace} {name} -- sh)"
 "@logs_editor" = "Execute(${EDITOR:-vim} <(kubectl logs --all-containers --namespace {namespace} {name}))"
 
-"@logs" = "Execute(kubectl logs --all-containers --namespace {namespace} {name} | bat)"
+"@logs" = "Execute(kubectl logs --all-containers --namespace {namespace} {name} | PG_LANG=log mm pager)"
 "@stats" = "Preview(kubectl top pod --namespace {namespace} {name})"
 
 [query]

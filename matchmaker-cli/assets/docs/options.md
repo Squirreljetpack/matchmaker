@@ -344,45 +344,9 @@ The toast log is drawn at the outer edge of the UI (below the footer in the defa
 - `cache`: (number) Reserved for future use.
 - `command_args`: ([string]) Extra arguments reserved for preview commands (currently unused).
 
-### Pager (`pager.`)
+### Pager & Markdown (`pager.toml`)
 
-Configures the pager used by the `ShowPreview` action (pages the current
-preview command fullscreen and always resumes the picker afterwards). Only
-present when the `pager` feature is enabled; without it `ShowPreview` falls
-back to the external pager chain `MM_PAGER` → `$PAGER` → `less` → `more`.
-
-- `line_numbers`, `ln`: (bool) Show line numbers in the pager (default false).
-- `follow`: (bool) Start the pager in follow mode, auto-scrolling as new
-  output arrives (default false).
-- `prompt`: (string, optional) Footer prompt text shown by the pager.
-- `horizontal_scroll`: (bool) Always enable horizontal scrolling
-  (default false; `Ctrl+h` still toggles it).
-- `mouse_horizontal_scroll`: (bool) Enable horizontal mouse wheel scrolling
-  (default false).
-- `smart_case`: (bool) Case-sensitive search only when the query contains
-  uppercase characters (default false).
-- `copy_on_select`: (bool) Copy a mouse selection when the button is released
-  instead of waiting for the copy key (default false).
-
-### Markdown (`markdown.toml`)
-
-How markdown is rendered by `mm --doc` and by the preset docs paged from `@help`. The styling lives in its own optional file, `markdown.toml`, in the configuration directory (next to `config.toml`; `~/.config/matchmaker` on Linux). Without it, the palette of the chosen `variant` is used. Read on first render, so edits apply to the next invocation.
-
-A palette for every bat theme ships in the repository under `matchmaker-cli/assets/markdown/`, named after the theme (`nord.toml`, `gruvbox-dark.toml`, `solarized-light.toml`, …); copy one over `markdown.toml` to switch. `%%CLIPS/tools/bat_markdown_themes.py` regenerates the whole set from the installed bat.
-
-- `variant`: Base palette for the terminal background: `neutral` (default), `dark`, or `light`. It sets the colors of every element not overridden below.
-- `header`, `bold`, `italic`, `inline_code`, `code_block`, `html`, `bullet`, `quote`, `link`, `link_url`: [style settings](#style-settings) for those elements. `header` applies to every heading level, `html` to raw HTML tags, `quote` to blockquote bars. Omitted fields keep the variant's defaults.
-
-Blocks fenced with the `mermaid` tag (flowcharts, sequence, state, class, ER, pie, gantt, mindmap, …) are drawn as Unicode box diagrams sized to the available width. A block that Mermaid cannot parse is left as source code.
-
-```toml
-variant = "dark"
-header.fg = "#b8bb26"
-bold.fg = "#fe8019"
-italic.fg = "#fb4934"
-inline_code.fg = "#fabd2f"
-inline_code.bg = "#3c3836"
-```
+Pager behavior (`ShowPreview`, `mm pager`, `mm image`) and `[markdown]` rendering styles (`mm --doc`, `@help`, `mm pager`) are configured in `pager.toml` in your matchmaker configuration directory (`~/.config/matchmaker/pager.toml` on Linux) rather than `config.toml`. See `mm --doc pager` for all keys and defaults.
 
 ### Header & Footer (`header.`, `footer.`, `h`, `f`)
 

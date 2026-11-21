@@ -96,7 +96,7 @@ frame = { title = "Extension Info" }
 
 [[preview.layout]]
 command = '''
-import shutil, subprocess, sys
+import os, subprocess, sys
 
 text = """This preset reads `~/.pi/agent/mm_extensions` (`MM_EXTENSIONS_FILE`) for your desired extension setup.
 The rows shown may not reflect your current pi settings! Trigger `@reconcile` (ctrl-r) to update the file to reflect your current extension settings for this project.
@@ -107,20 +107,19 @@ The rows shown may not reflect your current pi settings! Trigger `@reconcile` (c
 `@prune` to uninstall extensions found in the global/project git and npm install folders that are not in this list (preview with `pi_extensions_prune.py -n`).
 """
 
-if shutil.which("bat"):
-    sys.exit(
-        subprocess.run(
-            ["bat", "--wrap=never", "--color=always", "-pp", "-l", "md"],
-            input=text.encode("utf-8"),
-        ).returncode
-    )
-sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+sys.exit(
+    subprocess.run(
+        ["mm", "pager"],
+        input=text.encode("utf-8"),
+        env=dict(os.environ, PG_LANG="md"),
+    ).returncode
+)
 '''
 frame = { title = "Usage" }
 
 [[preview.layout]]
 command = '''
-import os, shutil, subprocess, sys
+import os, subprocess, sys
 
 source = r"""{=1}"""
 if not source:
@@ -134,11 +133,7 @@ directory = probe.stdout.strip()
 for name in ("README.md", "readme.md"):
     path = os.path.join(directory, name)
     if os.path.exists(path):
-        if shutil.which("bat"):
-            sys.exit(subprocess.run(["bat", "--wrap=never", "--color=always", "-pp", "-l", "md", "--", path]).returncode)
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            sys.stdout.write(fh.read())
-        break
+        sys.exit(subprocess.run(["mm", "pager", "--", path]).returncode)
 '''
 frame = { title = "README" }
 
@@ -181,10 +176,9 @@ script = os.path.join(os.path.dirname(os.environ["MM_OVERRIDE"]), "pi_extensions
 sys.exit(subprocess.run([sys.executable, script, "global"]).returncode)
 )''',
     '''RunPreview(
-import sys
+import os, subprocess
 
-with open(os.path.expanduser("~/.pi/agent/settings.json"), encoding="utf-8", errors="replace") as fh:
-    sys.stdout.write(fh.read())
+subprocess.run(["mm", "pager", os.path.expanduser("~/.pi/agent/settings.json")])
 )''',
 ]
 "@set local" = [
@@ -195,24 +189,23 @@ script = os.path.join(os.path.dirname(os.environ["MM_OVERRIDE"]), "pi_extensions
 sys.exit(subprocess.run([sys.executable, script, "local"]).returncode)
 )''',
     '''RunPreview(
-import os, sys
+import os, subprocess
 
 if os.path.exists(".pi/settings.json"):
-    with open(".pi/settings.json", encoding="utf-8", errors="replace") as fh:
-        sys.stdout.write(fh.read())
+    subprocess.run(["mm", "pager", ".pi/settings.json"])
 )''',
 ]
 
 # show the project-local pi settings followed by the global pi settings
 "@show" = '''RunPreview(
-import os, sys
+import os, subprocess, sys
 
 for path in (".pi/settings.json", os.path.expanduser("~/.pi/agent/settings.json")):
     if not os.path.exists(path):
         continue
     sys.stdout.write("===== " + path + " =====\n")
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        sys.stdout.write(fh.read())
+    sys.stdout.flush()
+    subprocess.run(["mm", "pager", path])
     sys.stdout.write("\n")
 )'''
 "@reconcile" = '''ExecuteOrConfirm(

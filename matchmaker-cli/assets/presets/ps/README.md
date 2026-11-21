@@ -7,7 +7,7 @@ sockets, then signal or kill the selected processes.
 
 ```sh
 mm -o ps
-mm --download ps
+mm preset --download ps
 ```
 
 Requirements: `ps`, plus `pstree` (falling back to `ps --forest`), `top`, and

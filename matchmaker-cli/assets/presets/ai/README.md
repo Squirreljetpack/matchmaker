@@ -12,7 +12,7 @@ mm -o ai/llm
 mm -o ai/pi_extensions
 ```
 
-Requirements: `python3` and `bat` for the Pi presets.
+Requirements: `python3`.
 
 - `pi_sessions`: `jq` for the previews, plus `node` for `@show`.
 - `llm`: `llm` and the plugins that provide the models you use; `perl` parses

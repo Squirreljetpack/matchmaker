@@ -18,7 +18,7 @@ DOCKERcmd = { value = 'echo "$(dirname -- "$MM_OVERRIDE")"/dispatcher.sh', exec 
 
 [[preview.layout]]
 # Logs
-command = '"$DOCKERcmd" logs --tail 200 {id} | PG_LANG=log $PAGER'
+command = '"$DOCKERcmd" logs --tail 200 {id} | PG_LANG=log mm pager'
 frame = { title = "Logs" }
 side = "top"
 percentage = 50
@@ -27,7 +27,7 @@ padding = 0
 
 [[preview.layout]]
 # Inspect
-command = '"$DOCKERcmd" inspect {id} | PG_LANG=json $PAGER'
+command = '"$DOCKERcmd" inspect {id} | PG_LANG=json mm pager'
 frame = { title = "Container Inspect" }
 side = "right"
 percentage = 40

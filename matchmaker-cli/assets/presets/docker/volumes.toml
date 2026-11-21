@@ -19,7 +19,7 @@ names = ["driver", "name"]
 
 [[preview.layout]]
 # Inspect
-command = "$DOCKERcmd volume inspect {name} | PG_LANG=json $PAGER"
+command = "$DOCKERcmd volume inspect {name} | PG_LANG=json mm pager"
 frame = { title = "Volume Inspect" }
 
 [binds]
@@ -33,8 +33,8 @@ frame = { title = "Volume Inspect" }
 "alt-c" = "@create"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd volume inspect {name} | PG_LANG=json $PAGER)"
-"@stats" = "Preview($DOCKERcmd volume inspect {name} | PG_LANG=json $PAGER)"
+"@config_exec" = "Execute($DOCKERcmd volume inspect {name} | PG_LANG=json mm pager)"
+"@stats" = "Preview($DOCKERcmd volume inspect {name} | PG_LANG=json mm pager)"
 
 "@rm" = ["Execute($DOCKERcmd volume rm {name})", "SetStatus(Removing...)", "Reload"]
 "@prune" = ["Execute($DOCKERcmd volume prune -f)", "SetStatus(Pruning...)", "Reload"]

@@ -118,7 +118,7 @@ command = '''eval $CURL_TABBY "$TABBYHOST/v1/model" | {
 frame = { title = "API Response" }
 
 [binds]
-"alt-l" = 'RunPreview([[ {type} != api-* ]] && $PAGER "$(dirname -- {file})"/README.md)'
+"alt-l" = 'RunPreview([[ {type} != api-* ]] && mm pager -- "$(dirname -- {file})"/README.md)'
 # disk size
 "f2" = 'Preview([[ {type} != api-* ]] && ds $(dirname -- {file}))'
 "ctrl-g" = 'SwitchPreview'

@@ -73,7 +73,7 @@ elif [[ "$art_url" == http://* || "$art_url" == https://* ]] && command -v curl 
     [ -s "$cache_art" ] && art_file="$cache_art"
 fi
 
-[ -n "$art_file" ] && [ -f "$art_file" ] && mm --image "$art_file" header_lines=7 hfit=contain:20
+[ -n "$art_file" ] && [ -f "$art_file" ] && mm image "$art_file" header_lines=7 hfit=contain:20
 
 echo "Player: "{player}
 echo "Status: "{status}"  |  Vol: $vol_str  |  Time: $time_str"

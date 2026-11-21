@@ -97,7 +97,7 @@ jq -rs '
   "# Last response",
   "---",
   ($assistant_msg.message.content // [] | render_content // "N/A")
-' -- {file} | bat --wrap=never --color=always -pp -l md
+' -- {file} | PG_LANG=md mm pager
 '''
 
 [[preview.layout]]
@@ -108,11 +108,7 @@ frame = { title = "Usage Stats" }
 
 [[preview.layout]]
 command = '''
-if command -v bat >/dev/null 2>&1; then
-    bat --wrap=never --color=always -pp -- "$PWD"/{file}
-else
-    cat -- "$PWD"/{file}
-fi
+mm pager "$PWD"/{file}
 '''
 frame = { title = "Raw Session" }
 

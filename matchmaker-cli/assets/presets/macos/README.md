@@ -13,8 +13,8 @@ mm -o macos/services
 Requirements: macOS Tahoe for `prefpanes`, plus the built-in `defaults`,
 `plutil`, `sips`, `mdfind`, `osascript`, and `open` tools. The folder includes
 an arm64 `render_symbol` helper; rebuild it from `render_symbol.swift` if you
-need another architecture. `services` needs `launchctl`; install `bat` for
-syntax-highlighted plists and set `$EDITOR` for editing them.
+need another architecture. `services` needs `launchctl`; set `$EDITOR` for
+editing plists.
 
 ## Presets
 

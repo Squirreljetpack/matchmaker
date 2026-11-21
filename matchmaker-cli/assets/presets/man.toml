@@ -8,9 +8,6 @@ ansi = true
 [start]
 command = 'man -k "$@"'
 
-[envs]
-MANcmd = { value = 'command -v batman >/dev/null && echo batman || echo man', exec = true }
-
 [columns]
 split = "\\s+-"
 max = 2
@@ -19,4 +16,4 @@ max = 2
 show = true
 
 [[preview.layout]]
-command = '''entry={1}; $MANcmd ${entry%%\(*}'''
+command = '''entry={1}; man "${entry%%\(*}" | col -bx | PG_LANG=man mm pager'''

@@ -55,7 +55,7 @@ $editor = $(if ($env:EDITOR) { $env:EDITOR } else { 'notepad' }) -split '\s+'
 Remove-Item -LiteralPath $tmp -Force
 )'''
 
-"@logs" = "Execute(kubectl logs --all-containers --namespace {namespace} {name} | bat)"
+"@logs" = "Execute($env:PG_LANG = 'log'; kubectl logs --all-containers --namespace {namespace} {name} | mm pager)"
 "@stats" = "Preview(kubectl top pod --namespace {namespace} {name})"
 
 [query]

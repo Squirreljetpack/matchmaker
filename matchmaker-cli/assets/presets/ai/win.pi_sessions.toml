@@ -47,7 +47,7 @@ shell = ["python", "-c"]
 
 [[preview.layout]]
 command = '''
-import json, re, shutil, subprocess, sys
+import json, re, os, subprocess, sys
 from datetime import datetime, timezone
 
 path = r"""{=file}"""
@@ -166,14 +166,13 @@ lines = [
 ]
 markdown = "\n".join(lines) + "\n"
 
-if shutil.which("bat"):
-    sys.exit(
-        subprocess.run(
-            ["bat", "--wrap=never", "--color=always", "-pp", "-l", "md"],
-            input=markdown.encode("utf-8"),
-        ).returncode
-    )
-sys.stdout.buffer.write(markdown.encode("utf-8"))
+sys.exit(
+    subprocess.run(
+        ["mm", "pager"],
+        input=markdown.encode("utf-8"),
+        env=dict(os.environ, PG_LANG="md"),
+    ).returncode
+)
 '''
 
 [[preview.layout]]
@@ -192,13 +191,10 @@ frame = { title = "Usage Stats" }
 
 [[preview.layout]]
 command = '''
-import shutil, subprocess, sys
+import subprocess, sys
 
 target = r"""{=file}"""
-if shutil.which("bat"):
-    sys.exit(subprocess.run(["bat", "--wrap=never", "--color=always", "-pp", "--", target]).returncode)
-with open(target, "rb") as fh:
-    sys.stdout.buffer.write(fh.read())
+sys.exit(subprocess.run(["mm", "pager", "--", target]).returncode)
 '''
 frame = { title = "Raw Session" }
 

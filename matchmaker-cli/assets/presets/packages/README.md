@@ -12,8 +12,7 @@ mm -o packages/apt
 mm -o packages/dnf
 ```
 
-Requirements: `sudo`, `xdg-open` for `@open`, and optionally `bat` for
-syntax-highlighted package metadata previews.
+Requirements: `sudo` and `xdg-open` for `@open`.
 
 - `pacman`: `pacman`, plus `paru` or `yay` when installed and optionally
   `pactree` / `paccache` from `pacman-contrib`.

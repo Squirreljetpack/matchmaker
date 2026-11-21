@@ -33,9 +33,10 @@ if [ {title} != "EXITED" ]; then
     "$(dirname -- "$MM_OVERRIDE")"/zellij.sh dump-pane {session} 2>/dev/null && exit 0
 fi
 cache="${ZELLIJ_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zellij}"
+sess={session}
 for dir in "$cache"/*/; do
-    if [ -f "$dir/session_info/{session}/session-layout.kdl" ]; then
-        $CATcmd "$dir/session_info/{session}/session-layout.kdl" && exit 0
+    if [ -f "$dir/session_info/$sess/session-layout.kdl" ]; then
+        mm pager -- "$dir/session_info/$sess/session-layout.kdl" && exit 0
     fi
 done
 '''

@@ -25,13 +25,6 @@ expr_as_path_fn!(
 );
 
 expr_as_path_fn!(
-    markdown_config_path,
-    birs::config_dir(LIBRARY_FULL)
-        .unwrap_or_default()
-        .join("markdown.toml")
-);
-
-expr_as_path_fn!(
     presets_path,
     default_config_path()
         .parent()

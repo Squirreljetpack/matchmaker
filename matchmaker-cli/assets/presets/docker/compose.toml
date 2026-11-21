@@ -19,7 +19,7 @@ JQ = "jq"
 
 [[preview.layout]]
 # Logs
-command = '"$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} logs {source} --tail 200 | PG_LANG=log $PAGER'
+command = '"$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} logs {source} --tail 200 | PG_LANG=log mm pager'
 frame = { title = "Logs" }
 side = "top"
 percentage = 50
@@ -28,7 +28,7 @@ padding = 0
 
 [[preview.layout]]
 # Config
-command = '"$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} config {source} | PG_LANG=yaml $PAGER'
+command = '"$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} config {source} | PG_LANG=yaml mm pager'
 frame = { title = "Compose Config" }
 side = "right"
 percentage = 40

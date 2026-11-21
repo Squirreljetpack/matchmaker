@@ -15,9 +15,9 @@ mm -o git/switch
 mm -o git/grep
 ```
 
-Requirements: `git`, `awk`, and optionally `bat` for file previews. `$EDITOR`
-and `$PAGER` are used for editing and paging. The presets change directory to
-the repository root, so they work from any subdirectory.
+Requirements: `git` and `awk`. `$EDITOR` and `$PAGER` are used for editing and
+paging. The presets change directory to the repository root, so they work from
+any subdirectory.
 
 ## Presets
 

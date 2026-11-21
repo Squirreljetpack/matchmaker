@@ -177,9 +177,12 @@ def show_diff(alpha, beta, rel_path):
     f_alpha = alpha.fetch_to_temp(rel_path)
     f_beta = beta.fetch_to_temp(rel_path)
     try:
-        pager = os.environ.get("PAGER", "less -R")
-        diff_cmd = f"diff -u --color=always -L 'local (alpha)' -L 'remote (beta)' {shlex.quote(f_alpha)} {shlex.quote(f_beta)} | {pager}"
-        subprocess.run(diff_cmd, shell=True)
+        subprocess.run([
+            "git", "diff", "--no-index", "--no-ext-diff", "--color=always",
+            "--src-prefix", "local (alpha)/",
+            "--dst-prefix", "remote (beta)/",
+            "--", f_alpha, f_beta,
+        ])
     finally:
         if os.path.exists(f_alpha):
             os.remove(f_alpha)

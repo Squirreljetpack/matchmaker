@@ -14,8 +14,7 @@ mm -o zellij/layout -- my-layout
 mm -o zellij/other
 ```
 
-Requirements: `zellij`, `jq`, and `awk`. `bat` is optional and used for cached
-KDL previews.
+Requirements: `zellij`, `jq`, and `awk`.
 
 ## Presets
 

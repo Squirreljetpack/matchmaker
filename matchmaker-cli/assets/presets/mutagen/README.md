@@ -11,7 +11,7 @@ mm -o mutagen
 ```
 
 Requirements: `mutagen`, `python3` for the conflict resolver, and `ssh`/`scp`
-when a session has a remote endpoint. The diff viewer uses `$PAGER` and `diff`.
+when a session has a remote endpoint. The diff viewer uses `git diff`.
 
 Rows come from `mutagen sync list`; each row is one session, named by its
 configured name (or identifier when it has none). Accepting a row prints the

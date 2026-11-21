@@ -19,12 +19,9 @@ _mm() {
 '*-o+[Paths without a toml extension refer to a preset]:PATH:_files' \
 '*--override=[Paths without a toml extension refer to a preset]:PATH:_files' \
 '-C+[Context lines rolled into each item]:N:_default' \
-'--download=[Download all presets from GitHub, or a specific subfolder / preset file]::FOLDER:_default' \
-'--image=[Print the token for an image for use with the preview image protocol]:PATH:_files' \
-'--presets=[List installed presets]::NAME:_default' \
 '--list=[Test a preset (see \`mm --doc other\`)]::N@ALIAS | N-M | N:TEMPLATE | TEMPLATE:_default' \
-'-d+[Display documentation or a markdown file]::DOC:_default' \
-'--doc=[Display documentation or a markdown file]::DOC:_default' \
+'-d+[Display built-in documentation]:DOC:(options binds template execute other pager image)' \
+'--doc=[Display built-in documentation]:DOC:(options binds template execute other pager image)' \
 '--dump-config[If piped, outputs the current configuration. Otherwise, writes the default settings to disk]' \
 '-F[Run in fullscreen]' \
 '--test-keys[]' \
@@ -35,14 +32,74 @@ _mm() {
 '--help[]' \
 '-V[Print version]' \
 '--version[Print version]' \
-'*::args -- args passed to the populating command:_default' \
+'::args -- args passed to the populating command:_default' \
+":: :_mm_commands" \
+"*::: :->mm" \
 && ret=0
+    case $state in
+    (mm)
+        words=($line[2] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:mm-command-$line[2]:"
+        case $line[2] in
+            (preset)
+_arguments "${_arguments_options[@]}" : \
+'--download=[Download all presets from GitHub, or a specific subfolder / preset file]::FOLDER:_default' \
+'--config=[]:PATH:_files' \
+'(--download)--list[List installed presets]' \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+'::name -- Print the path of this preset:_default' \
+&& ret=0
+;;
+(image)
+_arguments "${_arguments_options[@]}" : \
+'--config=[]:PATH:_files' \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+':path:_files' \
+'*::options -- The trailing arguments are the image'\''s options:_default' \
+&& ret=0
+;;
+(pager)
+_arguments "${_arguments_options[@]}" : \
+'--config=[]:PATH:_files' \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+'*::args:_default' \
+&& ret=0
+;;
+        esac
+    ;;
+esac
 }
 
 (( $+functions[_mm_commands] )) ||
 _mm_commands() {
-    local commands; commands=()
+    local commands; commands=(
+'preset:List, download, or resolve presets' \
+'image:Print the token for an image for use with the preview image protocol' \
+'pager:built-in pager (see \`mm --doc pager\`)' \
+    )
     _describe -t commands 'mm commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__image_commands] )) ||
+_mm__subcmd__image_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm image commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__pager_commands] )) ||
+_mm__subcmd__pager_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm pager commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__preset_commands] )) ||
+_mm__subcmd__preset_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm preset commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_mm" ]; then

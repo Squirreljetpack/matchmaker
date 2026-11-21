@@ -1,6 +1,7 @@
 # Generated from bat's `Catppuccin Macchiato` theme by %%CLIPS/tools/bat_markdown_themes.py.
-# Copy over `markdown.toml` in the matchmaker config directory to use it.
+# Copy over `pager.toml` in the matchmaker config directory to use it.
 
+[markdown]
 variant = "dark"
 
 header.fg = "#8bd5ca"

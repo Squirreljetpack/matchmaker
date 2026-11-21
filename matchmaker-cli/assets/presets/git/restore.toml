@@ -119,11 +119,7 @@ if [ -n "{$0}" ]; then
       echo "=== $rel ==="
     fi
     if git cat-file -e {1}:"$rel" 2>/dev/null; then
-      if command -v bat >/dev/null 2>&1; then
-        git show {1}:"$rel" | bat --wrap=never --color=always -pp --file-name "$rel"
-      else
-        git show --color=always {1}:"$rel"
-      fi
+      git show {1}:"$rel" | PG_FILENAME="$rel" mm pager
     else
       echo "fatal: path '$rel' does not exist in {1}"
     fi
@@ -163,12 +159,12 @@ prompt = "restore> "
 "ctrl-x" = "@rename"
 "@next" = "BecomeSilent(mm -o git/switch)"
 "@prev" = "BecomeSilent(mm -o git/status -F)"
-"@help" = '''RunPreview(
-  echo 'Restoring:';
-  for f in {$0}; do echo "$f"; done
-  printf "%${COLUMNS}s\n" | tr ' ' '-'
-)
-'''
+# "@help" = '''RunPreview(
+#   echo 'Restoring:';
+#   for f in {$0}; do echo "$f"; done
+#   printf "%${COLUMNS}s\n" | tr ' ' '-'
+# )
+# '''
 
 # --- Scripts ---
 "Reloaded" = '''Transform(

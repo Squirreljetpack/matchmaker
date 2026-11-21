@@ -4,15 +4,12 @@ use std::{
 };
 
 use crate::{
-    config::PagerConfig,
     execute::{self, ExitDetails},
     formatter::format_cli,
-    markdown::markdown_cfg,
-    pager,
 };
 use cba::{bait::ResultExt, broc::CommandExt};
 use matchmaker::{
-    Action, Color, Line, Matchmaker, Span, Style, Text,
+    Action, Color, Line, Matchmaker, Span, Style,
     action::ActionExt,
     config_mm::ConfigPreprocessedData,
     event::RenderSender,
@@ -20,15 +17,7 @@ use matchmaker::{
     render::MMState,
     ui::toast,
 };
-use std::{
-    env,
-    fs::OpenOptions,
-    io::{self, IsTerminal, Write},
-    path::Path,
-    process::Child,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{io::Write, path::Path};
 
 #[easy_ext::ext(MMExt)]
 impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
@@ -37,7 +26,6 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
     pub fn register_show_preview_handler(
         &mut self,
         preview_shell: Vec<OsString>,
-        pager: PagerConfig,
         help_factory: matchmaker::HelpFactory,
         help_config: matchmaker::config::HelpDisplayConfig,
     ) {
@@ -46,19 +34,20 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 return;
             }
             state.discriminant_payload = None;
+            let pager = matchmaker_pager::pager_cfg();
             // ShowPreview(cmd) carries what to page as the interrupt payload
             let payload = state.payload().clone();
             state.clear_interrupt(); // clear the payload pre-empting subsequent execute handler
 
             // ShowPreview with a static preview payload pages the text directly
-            if payload.is_empty() {
-                if let Some(Err(text)) = state.preview_set_payload() {
-                    let resolved =
-                        matchmaker::resolve_static_preview(&text, &help_factory, &help_config);
-                    let ansi_text = matchmaker::utils::text_to_ansi(&resolved);
-                    crate::pager::page_text(&ansi_text, &pager);
-                    return;
-                }
+            if payload.is_empty()
+                && let Some(Err(text)) = state.preview_set_payload()
+            {
+                let resolved =
+                    matchmaker::resolve_static_preview(&text, &help_factory, &help_config);
+                let ansi_text = matchmaker::utils::text_to_ansi(&resolved);
+                matchmaker_pager::page_text(&ansi_text, pager);
+                return;
             }
 
             let vars = state.make_env_vars();
@@ -78,11 +67,11 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 return;
             };
 
-            if pager::minus_available() {
+            if matchmaker_pager::minus_available() {
                 #[cfg(feature = "pager")]
-                pager::minus_page(stdout, child, &pager)
+                matchmaker_pager::minus_page(stdout, child, pager)
             } else {
-                pager::external_pager(stdout, child)
+                matchmaker_pager::external_pager(stdout, child)
             }
         });
     }
@@ -92,7 +81,6 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
     /// override, otherwise that file's leading `#` comment block.
     pub fn register_preset_help_handler(
         &mut self,
-        pager: PagerConfig,
         help_factory: matchmaker::HelpFactory,
         help_config: matchmaker::config::HelpDisplayConfig,
     ) {
@@ -123,12 +111,12 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 matchmaker::config::ImageProtocol::Auto,
                 matchmaker::ui::PreviewUI::image_protocol,
             );
-            crate::pager::page_markdown(
+            matchmaker_pager::page_markdown(
                 &ansi_text,
                 images,
                 base_dir.as_deref(),
                 image_protocol,
-                &pager,
+                matchmaker_pager::pager_cfg(),
             );
         });
     }
@@ -387,7 +375,7 @@ fn deliver_clipboard<A: ActionExt + Send + 'static>(
 
     if !text.is_empty() {
         if payload == 1 {
-            if let Err(e) = set_host_clipboard_universal(&text) {
+            if let Err(e) = matchmaker_pager::osc52::set_host_clipboard_universal(&text) {
                 fail(e.to_string());
                 log::warn!("Failed to set host clipboard: {}", e);
                 return;
@@ -416,7 +404,7 @@ fn deliver_clipboard<A: ActionExt + Send + 'static>(
                 log::error!("CLIPcmd had no stdin");
             }
 
-            wait_with_timeout(child, std::time::Duration::from_millis(500));
+            matchmaker_pager::wait_with_timeout(child, std::time::Duration::from_millis(500));
             report("Copied!".into());
         }
     }
@@ -509,91 +497,6 @@ fn prompt_to_continue() {
     let _ = std::io::stdin().read_line(&mut input);
 }
 
-/// Copy `text` to the host clipboard with an OSC 52 escape sequence.
-///
-/// The sequence goes to the first terminal device that accepts it: our
-/// controlling terminal, then `$SSH_TTY`, then stdout when it is a terminal.
-/// The first two are unreachable by a capturing stdout redirect, so a shell
-/// widget cannot swallow the copy; when only a captured stdout is left the
-/// copy fails instead of reporting a success that never reached a terminal.
-pub fn set_host_clipboard_universal(text: &str) -> io::Result<()> {
-    // A tmux passthrough is only understood on the way into a pane; a write
-    // that bypasses the multiplexer must stay bare.
-    let pane_seq = osc52_sequence(text, env::var("TMUX").is_ok());
-    let bare_seq = osc52_sequence(text, false);
-
-    let mut targets = vec![("/dev/tty", &pane_seq)];
-    let ssh_tty = env::var("SSH_TTY").ok();
-    if let Some(path) = ssh_tty.as_deref() {
-        targets.push((path, &bare_seq));
-    }
-
-    let mut last_err = None;
-    for (path, seq) in targets {
-        match write_seq_to(path, seq) {
-            Ok(()) => {
-                log::debug!("OSC 52 clipboard write to {path}");
-                return Ok(());
-            }
-            Err(e) => {
-                log::debug!("OSC 52 clipboard write to {path} failed: {e}");
-                last_err = Some(e);
-            }
-        }
-    }
-
-    if io::stdout().is_terminal() {
-        return write_seq(io::stdout(), &pane_seq);
-    }
-    Err(last_err.unwrap_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "no terminal accepted the OSC 52 sequence",
-        )
-    }))
-}
-
-/// Build the OSC 52 copy sequence for `text`, wrapped in a tmux passthrough
-/// when `tmux` is true.
-fn osc52_sequence(text: &str, tmux: bool) -> String {
-    use base64::Engine;
-    let encoded = base64::engine::general_purpose::STANDARD.encode(text);
-    if tmux {
-        format!("\x1bPtmux;\x1b\x1b]52;c;{encoded}\x07\x1b\\")
-    } else {
-        format!("\x1b]52;c;{encoded}\x07")
-    }
-}
-
-fn write_seq_to(path: &str, seq: &str) -> io::Result<()> {
-    write_seq(OpenOptions::new().write(true).open(path)?, seq)
-}
-
-fn write_seq(mut sink: impl Write, seq: &str) -> io::Result<()> {
-    sink.write_all(seq.as_bytes())?;
-    sink.flush()
-}
-
-pub(crate) fn wait_with_timeout(mut child: Child, timeout: Duration) {
-    let start = Instant::now();
-    let handle = thread::spawn(move || {
-        let _ = child.wait();
-    });
-
-    while start.elapsed() < timeout {
-        if handle.is_finished() {
-            return;
-        }
-
-        thread::sleep(Duration::from_millis(10));
-    }
-
-    log::warn!("CLIPcmd timed out");
-
-    // there is a crate for this but for simplicity just forget about it
-    // let _ = child.kill();
-}
-
 /// `@help` text: rendered `README.md` beside the first applied override (or that
 /// file's leading `#` comment block) and its base directory.
 fn preset_help_content(
@@ -603,7 +506,7 @@ fn preset_help_content(
     matchmaker_markdown::RenderedDocument,
     Option<std::path::PathBuf>,
 )> {
-    let markdown = markdown_cfg();
+    let markdown = &matchmaker_pager::pager_cfg().markdown;
     let base_dir = override_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

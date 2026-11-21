@@ -39,7 +39,7 @@ frame = { title = "Image History" }
 
 [[preview.layout]]
 # Inspect
-command = "$DOCKERcmd image inspect {id} | PG_LANG=json $PAGER"
+command = "$DOCKERcmd image inspect {id} | PG_LANG=json mm pager"
 frame = { title = "Image Inspect" }
 
 [binds]
@@ -58,7 +58,7 @@ frame = { title = "Image Inspect" }
 "alt-t" = "@retag"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd image inspect {id} | PG_LANG=json $PAGER)"
+"@config_exec" = "Execute($DOCKERcmd image inspect {id} | PG_LANG=json mm pager)"
 "@stats" = "Preview($DOCKERcmd image history {id})"
 
 "@pull" = ['ExecuteOrConfirm($DOCKERcmd image pull {repo}:{tag})', "SetStatus(Pulling...)"]

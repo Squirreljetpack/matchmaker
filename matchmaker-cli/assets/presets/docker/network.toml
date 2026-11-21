@@ -19,7 +19,7 @@ names = ["id", "name", "driver", "scope"]
 
 [[preview.layout]]
 # Inspect
-command = "$DOCKERcmd network inspect {id} | PG_LANG=json $PAGER"
+command = "$DOCKERcmd network inspect {id} | PG_LANG=json mm pager"
 frame = { title = "Network Inspect" }
 
 [binds]
@@ -31,8 +31,8 @@ frame = { title = "Network Inspect" }
 "alt-r" = "@rm"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd network inspect {id} | PG_LANG=json $PAGER)"
-"@stats" = "Preview($DOCKERcmd network inspect {id} | PG_LANG=json $PAGER)"
+"@config_exec" = "Execute($DOCKERcmd network inspect {id} | PG_LANG=json mm pager)"
+"@stats" = "Preview($DOCKERcmd network inspect {id} | PG_LANG=json mm pager)"
 
 "@rm" = ["Execute($DOCKERcmd network rm {id})", "SetStatus(Removing...)", "Reload"]
 

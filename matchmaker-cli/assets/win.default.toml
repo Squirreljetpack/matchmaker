@@ -1,24 +1,5 @@
 [[preview.layout]]
-command = '''
-$p = {1}
-if (Get-Command mm -ErrorAction SilentlyContinue) {
-    mm -q pager -- $p
-    if ($LASTEXITCODE -eq 0) { exit 0 }
-}
-if (Test-Path -LiteralPath $p -PathType Container) {
-    if (Get-Command eza -ErrorAction SilentlyContinue) {
-        eza --color=always -T -L 2 -- $p
-    } else {
-        Get-ChildItem -LiteralPath $p | Select-Object -First 20 | ForEach-Object { "  $($_.Name)" }
-    }
-} else {
-    if (Get-Command bat -ErrorAction SilentlyContinue) {
-        bat --binary no-printing --color=always --style=-numbers -- $p
-    } else {
-        Get-Content -LiteralPath $p -Raw
-    }
-}
-'''
+command = 'mm -q pager -- $p'
 
 side = "right"
 percentage = 40

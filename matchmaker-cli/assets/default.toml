@@ -1,22 +1,5 @@
 [[preview.layout]]
-command = '''
-if command -v mm >/dev/null 2>&1; then
-    mm -q pager -- {1} && exit 0
-fi
-if [ -d {1} ]; then
-    if command -v eza >/dev/null 2>&1; then
-        eza --color=always -T -L 2 -- {1}
-    else
-        find {1} -maxdepth 2 | sed 's|[^/]*/|  |g'
-    fi
-else
-    if command -v bat >/dev/null 2>&1; then
-        bat --binary no-printing --color=always --style=-numbers -- {1}
-    else
-        cat -- {1}
-    fi
-fi
-'''
+command = 'mm -q pager -- {1}'
 
 side = "right"
 percentage = 40

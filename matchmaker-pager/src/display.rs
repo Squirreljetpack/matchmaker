@@ -4,13 +4,14 @@
 //! mm pager [OPTIONS] [+OFFSET] [--] [PATHS...]
 //! ```
 //!
-//! Each path is dispatched in order: directory (the `display_directory` command
-//! from `pager.toml`), image, markdown, then text; with no paths, reads stdin.
+//! Each path is dispatched in order: directory (a two-level tree, or the
+//! `display_directory` command from `pager.toml`), image, markdown, then text;
+//! with no paths, reads stdin.
 
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    process::{Command, exit},
+    process::exit,
 };
 
 #[cfg(feature = "tail")]
@@ -139,7 +140,7 @@ pub fn run(args: &[OsString]) -> ! {
 
 fn dispatch_path(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> i32 {
     if path.is_dir() {
-        return display_directory(path, &cfg.display_directory);
+        return crate::directory::display_directory(path, cfg.display_directory.as_deref());
     }
     #[cfg(feature = "image")]
     if let Some(code) = image_dispatch(path, args, cfg) {
@@ -150,32 +151,6 @@ fn dispatch_path(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> 
         return markdown_path(path);
     }
     text_dispatch(Some(path), args)
-}
-
-/// Run the configured `display_directory` command for `path` and return its
-/// exit code. An empty command is an error: the text pipeline has nothing
-/// useful to show for a directory.
-fn display_directory(path: &Path, command: &[String]) -> i32 {
-    let Some((program, command_args)) = command.split_first() else {
-        // A caller (e.g. the shipped preview script) probes `mm pager` with a
-        // directory and falls back on the exit code, so stay quiet when stdout
-        // is captured.
-        if atty::is(atty::Stream::Stdout) {
-            eprintln!(
-                "mm pager: {} is a directory and display_directory is not configured",
-                path.display()
-            );
-        }
-        return 1;
-    };
-    let status = Command::new(program).args(command_args).arg(path).status();
-    match status {
-        Ok(status) => status.code().unwrap_or(1),
-        Err(e) => {
-            eprintln!("mm pager: failed to run {program}: {e}");
-            1
-        }
-    }
 }
 
 /// Show `path` as an image when it looks like one and nothing asked for text.

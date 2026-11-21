@@ -1,7 +1,6 @@
 # Pager configuration for `mm pager`, `ShowPreview`, `@help`, and `mm --doc`.
 
-# Extra arguments passed to `bat` when colorizing text. An empty list pages the
-# plain text instead.
+# Extra arguments passed to `bat` when colorizing text. An empty list skips bat.
 bat_opts = ["--color=always", "--style=changes"]
 
 # Show line numbers in the pager.
@@ -16,7 +15,7 @@ follow = false
 # Start with line wrapping off.
 horizontal_scroll = true
 
-# Enable horizontal mouse wheel scrolling (`scroll:left` / `scroll:right`).
+# Enable horizontal mouse wheel scrolling.
 mouse_horizontal_scroll = false
 
 # Lowercase queries match case-insensitively; queries with an uppercase
@@ -29,20 +28,17 @@ smart_changes = false
 # Copy the mouse selection on release instead of waiting for `y`.
 copy_on_select = false
 
-# Command that lists a directory; the path is appended as the final argument.
-# An empty list disables it, leaving `mm pager` with nothing to show for a
-# directory.
-# display_directory = ["ls", "--color=always", "--"]
-display_directory = []
+# Command to use to list directories (the path is appended). Unset renders a
+# built-in two-level tree; an empty list disables directory listing.
+# display_directory = ["eza", "--color=always", "-T", "-L", "2", "--"]
 
 # Graphics protocol of the image viewer: auto, halfblocks, sixel, kitty, iterm2,
 # or none.
 # image_protocol = "auto"
 
 [markdown]
-# How markdown is rendered by `mm --doc`, `@help`, and `mm pager`.
-# A palette for every bat theme ships in `matchmaker-cli/assets/markdown/`;
-# copy one of those files over this one to use it.
+# How markdown is rendered.
+# A palette for every bat theme can be found in `https://github.com/Squirreljetpack/matchmaker/matchmaker-cli/assets/markdown/`
 #
 # Base palette for the terminal background: neutral, dark, or light.
 # variant = "neutral"

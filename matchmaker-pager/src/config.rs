@@ -75,8 +75,9 @@ pub struct PagerConfig {
     /// Copy selection immediately on mouse release instead of waiting for explicit key.
     pub copy_on_select: bool,
     /// Command that lists a directory; the path is appended as the final
-    /// argument. An empty list disables it.
-    pub display_directory: Vec<String>,
+    /// argument. Unset renders a built-in two-level tree; an empty list
+    /// disables directory display.
+    pub display_directory: Option<Vec<String>>,
     /// How `<MM_IMAGE>` previews are drawn.
     #[cfg(feature = "image")]
     pub image_protocol: ImageProtocol,
@@ -97,7 +98,7 @@ impl Default for PagerConfig {
             smart_case: true,
             smart_changes: false,
             copy_on_select: false,
-            display_directory: Vec::new(),
+            display_directory: None,
             #[cfg(feature = "image")]
             image_protocol: ImageProtocol::Auto,
             #[cfg(feature = "markdown")]

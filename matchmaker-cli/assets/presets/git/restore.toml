@@ -32,7 +32,7 @@ output_template = '{=ref}'
 [columns]
 split = "\\x00"
 names = ["ref", "time", "message"]
-default = 1
+default = 3
 
 [matcher]
 sort.threshold = 40
@@ -162,7 +162,7 @@ prompt = "restore> "
 # "@help" = '''RunPreview(
 #   echo 'Restoring:';
 #   for f in {$0}; do echo "$f"; done
-#   printf "%${COLUMNS}s\n" | tr ' ' '-'
+#   printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 # )
 # '''
 
@@ -200,7 +200,7 @@ behind=$1
 ahead=$2
 commits=$(git rev-list --count "$b")
 echo "behind: $behind ahead: $ahead commits: $commits"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 git log --color=always --left-right --oneline "$a"..."$b"
 )'''
 
@@ -232,11 +232,11 @@ case $MM_INDEX in
     echo "### Pop Stash ###\n"
 
     echo "Working directory:"
-    printf "%${COLUMNS}s\n" | tr ' ' '-'
+    printf "%${COLUMNS}s\n" | sed 's/ /─/g'
     git --no-pager diff --stat
 
     echo "Stash changes:"
-    printf "%${COLUMNS}s\n" | tr ' ' '-'
+    printf "%${COLUMNS}s\n" | sed 's/ /─/g'
     git --no-pager stash show {1}
     echo
   ;;

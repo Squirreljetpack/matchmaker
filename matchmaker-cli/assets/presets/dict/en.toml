@@ -32,21 +32,21 @@ show = true
 [[preview.layout]]
 # Tree view
 command = '''
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo {word}
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo {definition}
 echo
 
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo synonyms
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo {synonyms}
 
 echo
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo etymology
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo {etymology}
 '''
 

@@ -16,6 +16,31 @@ import CoreGraphics
 // MARK: - Private API declarations
 // ─────────────────────────────────────────────────────────────────────────────
 
+@_silgen_name("SLSMainConnectionID")
+func SLSMainConnectionID() -> Int32
+
+@_silgen_name("SLSCopySpacesForWindows")
+func SLSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> CFArray?
+
+@_silgen_name("SLSCopyManagedDisplaySpaces")
+func SLSCopyManagedDisplaySpaces(_ cid: Int32) -> CFArray?
+
+@_silgen_name("SLSCopyManagedDisplayForSpace")
+func SLSCopyManagedDisplayForSpace(_ cid: Int32, _ sid: UInt64) -> Unmanaged<CFString>?
+
+@_silgen_name("SLSManagedDisplayGetCurrentSpace")
+func SLSManagedDisplayGetCurrentSpace(_ cid: Int32, _ display: CFString) -> UInt64
+
+@_silgen_name("CGSGetSymbolicHotKeyValue")
+func CGSGetSymbolicHotKeyValue(_ hotKey: UInt32, _ keyEquivalent: UnsafeMutablePointer<UInt16>, _ virtualKeyCode: UnsafeMutablePointer<UInt16>, _ modifiers: UnsafeMutablePointer<UInt32>) -> CGError
+
+@_silgen_name("CGSIsSymbolicHotKeyEnabled")
+func CGSIsSymbolicHotKeyEnabled(_ hotKey: UInt32) -> Bool
+
+@_silgen_name("CGSSetSymbolicHotKeyEnabled")
+@discardableResult
+func CGSSetSymbolicHotKeyEnabled(_ hotKey: UInt32, _ isEnabled: Bool) -> CGError
+
 @_silgen_name("CGSMainConnectionID")
 func CGSMainConnectionID() -> UInt32
 
@@ -50,41 +75,42 @@ func GetProcessForPID(_ pid: pid_t, _ psn: inout ProcessSerialNumber) -> OSStatu
 
 func makeKeyWindow(psn: inout ProcessSerialNumber, wid: CGWindowID) {
     var widCopy = wid
-    var bytes1 = [UInt8](repeating: 0, count: 0xf8)
-    bytes1[0x04] = 0xF8; bytes1[0x08] = 0x01; bytes1[0x3a] = 0x10
-    var bytes2 = [UInt8](repeating: 0, count: 0xf8)
-    bytes2[0x04] = 0xF8; bytes2[0x08] = 0x02
-    withUnsafeMutableBytes(of: &psn) { p in
-        bytes1.replaceSubrange(0x18..<0x18+p.count, with: p)
-        bytes2.replaceSubrange(0x18..<0x18+p.count, with: p)
+    var bytes = [UInt8](repeating: 0, count: 0xf8)
+    bytes[0x04] = 0xF8
+    bytes[0x3a] = 0x10
+    withUnsafeBytes(of: &widCopy) { w in
+        bytes.replaceSubrange(0x3c..<0x3c + w.count, with: w)
     }
-    withUnsafeMutableBytes(of: &widCopy) { w in
-        bytes1.replaceSubrange(0x3c..<0x3c+w.count, with: w)
-        bytes2.replaceSubrange(0x3c..<0x3c+w.count, with: w)
+    for i in 0x20..<0x30 {
+        bytes[i] = 0xFF
     }
-    _ = bytes1.withUnsafeMutableBytes { SLPSPostEventRecordTo(&psn, $0.baseAddress!) }
-    _ = bytes2.withUnsafeMutableBytes { SLPSPostEventRecordTo(&psn, $0.baseAddress!) }
+    bytes[0x08] = 0x01
+    _ = bytes.withUnsafeMutableBytes { SLPSPostEventRecordTo(&psn, $0.baseAddress!) }
+    bytes[0x08] = 0x02
+    _ = bytes.withUnsafeMutableBytes { SLPSPostEventRecordTo(&psn, $0.baseAddress!) }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MARK: - Accessibility Trust Check
 // ─────────────────────────────────────────────────────────────────────────────
 
-func checkAccessibilityTrust() {
-    let selfPath = Bundle.main.executablePath ?? CommandLine.arguments[0]
-    let promptOption = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-    let trusted = AXIsProcessTrustedWithOptions([promptOption: true] as CFDictionary)
-
+@discardableResult
+func checkAccessibilityTrust() -> Bool {
+    let trusted = AXIsProcessTrusted()
     if !trusted {
+        let selfPath = Bundle.main.executablePath ?? CommandLine.arguments[0]
         fputs("Binary path : \(selfPath)\n", stderr)
         fputs("""
-        ERROR: This binary is not authorized for Accessibility.
-               All AXUIElement calls will fail with kAXErrorAPIDisabled (-25211).
-               Fix: System Settings → Privacy & Security → Accessibility
-               → add it. Failing that, the binary is missing key permission requests, try a different Terminal.""", stderr)
-    } else {
-        fputs("----------------------------------\n", stderr)
+        WARNING: Process is not trusted for Accessibility (AX calls will return -25211).
+                 If your terminal (e.g. Alacritty) already appears enabled in
+                 System Settings → Privacy & Security → Accessibility, its ad-hoc
+                 signature hash is likely stale in TCC. Fix with:
+                   tccutil reset Accessibility org.alacritty
+                 then remove (-) and re-add Alacritty in Accessibility.
+        """, stderr)
+        fputs("\n", stderr)
     }
+    return trusted
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -137,8 +163,14 @@ func axSelectWindowViaMenu(pid: pid_t, targetTitle: String) -> Bool {
     guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &menusRef) == .success,
           let menus = menusRef as? [AXUIElement] else { return false }
 
-    // Scan top-level menus (File, Edit, View, Window...)
-    for menu in menus {
+    // Prioritize the Window menu first so we don't accidentally click matching names in File/Bookmarks/History
+    let orderedMenus = menus.sorted { lhs, rhs in
+        let lTitle = (lhs.axValue(for: kAXTitleAttribute) as String?) == "Window"
+        let rTitle = (rhs.axValue(for: kAXTitleAttribute) as String?) == "Window"
+        return lTitle && !rTitle
+    }
+
+    for menu in orderedMenus {
         var menuItemsRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(menu, kAXChildrenAttribute as CFString, &menuItemsRef) == .success,
               let submenus = menuItemsRef as? [AXUIElement],
@@ -161,7 +193,9 @@ func axSelectWindowViaMenu(pid: pid_t, targetTitle: String) -> Bool {
                     fputs("  [Menu] Found item '\(itemTitle)' — pressing...\n", stderr)
                     let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
                     fputs("  [Menu] AXPerformAction result: \(result.rawValue)\n", stderr)
-                    return true
+                    if result == .success {
+                        return true
+                    }
                 }
             }
         }
@@ -169,50 +203,185 @@ func axSelectWindowViaMenu(pid: pid_t, targetTitle: String) -> Bool {
     return false
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MARK: - The Ultimate Focus Routine
-// ─────────────────────────────────────────────────────────────────────────────
+enum SpaceSwitchResult {
+    case switched
+    case alreadyCurrent
+    case unavailable
+}
 
-func forceFocusWindow(pid: pid_t, targetWid: CGWindowID, targetTitle: String) {
-    var axSucceeded = false
-
-    // 1. Accessibility Tree Path (Standard Window tree)
-    let axApp = AXUIElementCreateApplication(pid)
-    let axWindows: [AXUIElement] = axApp.axValue(for: kAXWindowsAttribute) ?? []
-
-    var match = axWindows.first(where: { $0.cgWindowId == targetWid })
-    if match == nil {
-        match = axWindows.first(where: {
-            let title: String? = $0.axValue(for: kAXTitleAttribute)
-            return title == targetTitle && !targetTitle.isEmpty
-        })
+func triggerSymbolicHotKey(_ hotKey: UInt32) -> Bool {
+    var eq: UInt16 = 0
+    var vk: UInt16 = 0
+    var mod: UInt32 = 0
+    let err = CGSGetSymbolicHotKeyValue(hotKey, &eq, &vk, &mod)
+    guard err == .success, vk != 0xFFFF, vk < 128 else {
+        fputs("  [Space] CGSGetSymbolicHotKeyValue(\(hotKey)) failed: err=\(err.rawValue) vk=\(vk)\n", stderr)
+        return false
     }
 
-    if let axWin = match {
-        AXUIElementSetAttributeValue(axWin, kAXMainAttribute as CFString, true as CFTypeRef)
-        AXUIElementSetAttributeValue(axWin, kAXFocusedAttribute as CFString, true as CFTypeRef)
-        AXUIElementPerformAction(axWin, kAXRaiseAction as CFString)
-        axSucceeded = true
-        fputs("  [Focus] AX raise succeeded.\n", stderr)
-    } else {
-        fputs("  [Focus] AX raise failed (Window hidden from AX tree).\n", stderr)
-    }
-
-    // 2. The Menu Bar Hack (The Ultimate Firefox/Chromium bypass)
-    if !axSucceeded && !targetTitle.isEmpty {
-        if axSelectWindowViaMenu(pid: pid, targetTitle: targetTitle) {
-            fputs("  [Focus] AX Menu Item click succeeded! Native routing triggered.\n", stderr)
-            axSucceeded = true
+    let wasEnabled = CGSIsSymbolicHotKeyEnabled(hotKey)
+    if !wasEnabled {
+        let enErr = CGSSetSymbolicHotKeyEnabled(hotKey, true)
+        if enErr != .success {
+            fputs("  [Space] CGSSetSymbolicHotKeyEnabled(\(hotKey), true) failed: \(enErr.rawValue)\n", stderr)
+            return false
         }
     }
 
-    // 3. SkyLight / CGS Dual-PSN Path (The Full-Screen WindowServer bypass)
+    defer {
+        if !wasEnabled {
+            Thread.sleep(forTimeInterval: 0.05)
+            _ = CGSSetSymbolicHotKeyEnabled(hotKey, false)
+        }
+    }
+
+    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(vk), keyDown: true),
+          let up   = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(vk), keyDown: false) else {
+        return false
+    }
+    let flags = CGEventFlags(rawValue: UInt64(mod))
+    down.flags = flags
+    up.flags = flags
+    down.post(tap: .cgSessionEventTap)
+    up.post(tap: .cgSessionEventTap)
+    return true
+}
+
+func postDockSwipeStep(right: Bool) {
+    let sign: Double = right ? 1.0 : -1.0
+    func makeEvent(phase: Int64) -> CGEvent? {
+        guard let ev = CGEvent(source: nil) else { return nil }
+        ev.setIntegerValueField(CGEventField(rawValue: 55)!, value: 30)   // kCGSEventDockControl
+        ev.setIntegerValueField(CGEventField(rawValue: 110)!, value: 23)  // kIOHIDEventTypeDockSwipe
+        ev.setIntegerValueField(CGEventField(rawValue: 132)!, value: phase)
+        ev.setIntegerValueField(CGEventField(rawValue: 113)!, value: right ? 1 : 0)
+        ev.setIntegerValueField(CGEventField(rawValue: 123)!, value: 1)   // horizontal
+        ev.setDoubleValueField(CGEventField(rawValue: 116)!, value: 0)
+        ev.setDoubleValueField(CGEventField(rawValue: 121)!, value: Double(Float.leastNonzeroMagnitude))
+        ev.setDoubleValueField(CGEventField(rawValue: 124)!, value: sign)
+        ev.setDoubleValueField(CGEventField(rawValue: 129)!, value: sign * 9999.0)
+        return ev
+    }
+    guard let began = makeEvent(phase: 1), let ended = makeEvent(phase: 4) else { return }
+    began.post(tap: .cghidEventTap)
+    ended.post(tap: .cghidEventTap)
+}
+
+func waitForSpace(_ cid: Int32, display: CFString, targetSpace: UInt64, timeoutMs: Int) -> Bool {
+    let steps = max(1, timeoutMs / 20)
+    for _ in 0..<steps {
+        if SLSManagedDisplayGetCurrentSpace(cid, display) == targetSpace {
+            return true
+        }
+        Thread.sleep(forTimeInterval: 0.02)
+    }
+    return SLSManagedDisplayGetCurrentSpace(cid, display) == targetSpace
+}
+
+// Switch Spaces cleanly through Dock (WhichSpace method: instant DockSwipe + SymbolicHotKey 118+N / 79 / 81)
+// instead of mutating SLSManagedDisplaySetCurrentSpace directly (which desyncs MenuBarAgent).
+func switchToWindowSpaceIfNeeded(wid: CGWindowID) -> SpaceSwitchResult {
+    let cid = SLSMainConnectionID()
+    let winArr = [NSNumber(value: wid)] as CFArray
+    var spaces = (SLSCopySpacesForWindows(cid, 0x7, winArr) as? [NSNumber])?.map(\.uint64Value) ?? []
+    if spaces.isEmpty {
+        spaces = (SLSCopySpacesForWindows(cid, -1, winArr) as? [NSNumber])?.map(\.uint64Value) ?? []
+    }
+    let validSpaces = spaces.filter { $0 != 0 }
+    guard let targetSpace = validSpaces.first,
+          let dispRef = SLSCopyManagedDisplayForSpace(cid, targetSpace) else {
+        fputs("  [Space] SLSCopySpacesForWindows returned no space for WID \(wid).\n", stderr)
+        return .unavailable
+    }
+    let displayUUID = dispRef.takeRetainedValue()
+    let displayStr = displayUUID as String
+    let currentSpace = SLSManagedDisplayGetCurrentSpace(cid, displayUUID)
+    if validSpaces.contains(currentSpace) {
+        fputs("  [Space] Window is already on current Space (\(currentSpace)).\n", stderr)
+        return .alreadyCurrent
+    }
+
+    guard let dispSpaces = SLSCopyManagedDisplaySpaces(cid) as? [[String: Any]],
+          let dispEntry = dispSpaces.first(where: { ($0["Display Identifier"] as? String) == displayStr }),
+          let spaceList = dispEntry["Spaces"] as? [[String: Any]] else {
+        fputs("  [Space] Could not read display Spaces list.\n", stderr)
+        return .unavailable
+    }
+
+    let ordered: [(id: UInt64, type: Int)] = spaceList.compactMap { s in
+        guard let sid = s["ManagedSpaceID"] as? UInt64,
+              let uuid = s["uuid"] as? String, !uuid.isEmpty else { return nil }
+        let type = s["type"] as? Int ?? 0
+        guard type == 0 || type == 4 else { return nil }
+        return (sid, type)
+    }
+    guard let curIdx = ordered.firstIndex(where: { $0.id == currentSpace }),
+          let tgtIdx = ordered.firstIndex(where: { $0.id == targetSpace }) else {
+        fputs("  [Space] Could not locate current (\(currentSpace)) or target (\(targetSpace)) in display list.\n", stderr)
+        return .unavailable
+    }
+
+    let delta = tgtIdx - curIdx
+    fputs("  [Space] Switching Space \(currentSpace) -> \(targetSpace) (delta=\(delta), type=\(ordered[tgtIdx].type))...\n", stderr)
+
+    // 1. Instant DockSwipe for adjacent Space (1 step left or right)
+    if abs(delta) == 1 {
+        postDockSwipeStep(right: delta > 0)
+        if waitForSpace(cid, display: displayUUID, targetSpace: targetSpace, timeoutMs: 160) {
+            Thread.sleep(forTimeInterval: 0.05)
+            fputs("  [Space] Switched via instant DockSwipe.\n", stderr)
+            return .switched
+        }
+    }
+
+    // 2. Direct SymbolicHotKey jump for Desktop Spaces 1..16 (118 + zero-based desktop index)
+    if ordered[tgtIdx].type == 0 {
+        let desktopIds = ordered.filter { $0.type == 0 }.map(\.id)
+        if let desktopIdx = desktopIds.firstIndex(of: targetSpace), desktopIdx < 16 {
+            let hk = UInt32(118 + desktopIdx)
+            if triggerSymbolicHotKey(hk),
+               waitForSpace(cid, display: displayUUID, targetSpace: targetSpace, timeoutMs: 700) {
+                Thread.sleep(forTimeInterval: 0.08)
+                fputs("  [Space] Switched via SymbolicHotKey(\(hk)).\n", stderr)
+                return .switched
+            }
+        }
+    }
+
+    // 3. Stepwise fallback for Full-Screen (type 4) or Desktop > 16 using Left (79) / Right (81)
+    let stepHotKey: UInt32 = delta > 0 ? 81 : 79
+    for step in 0..<abs(delta) {
+        let nextExpected = ordered[curIdx + (delta > 0 ? step + 1 : -(step + 1))].id
+        postDockSwipeStep(right: delta > 0)
+        if !waitForSpace(cid, display: displayUUID, targetSpace: nextExpected, timeoutMs: 160) {
+            guard triggerSymbolicHotKey(stepHotKey) else { break }
+            _ = waitForSpace(cid, display: displayUUID, targetSpace: nextExpected, timeoutMs: 500)
+        }
+    }
+
+    if SLSManagedDisplayGetCurrentSpace(cid, displayUUID) == targetSpace {
+        Thread.sleep(forTimeInterval: 0.08)
+        fputs("  [Space] Switched to Space \(targetSpace).\n", stderr)
+        return .switched
+    }
+
+    fputs("  [Space] Space switch did not reach \(targetSpace) (current=\(SLSManagedDisplayGetCurrentSpace(cid, displayUUID))).\n", stderr)
+    return .unavailable
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MARK: - Focus Routines (AltTab-style: Window menu + 0x200 + makeKeyWindow + AXRaise)
+// ─────────────────────────────────────────────────────────────────────────────
+
+@discardableResult
+func skyLightFrontWindow(pid: pid_t, targetWid: CGWindowID) -> Bool {
     let cid = CGSMainConnectionID()
     var psn = ProcessSerialNumber()
     let psnErr = GetProcessForPID(pid, &psn)
 
     if psnErr == noErr {
-        _SLPSSetFrontProcessWithOptions(&psn, targetWid, 0x2)
+        let frontErr = _SLPSSetFrontProcessWithOptions(&psn, targetWid, 0x200)
+        fputs("  [Focus] _SLPSSetFrontProcessWithOptions(0x200) result: \(frontErr.rawValue)\n", stderr)
         makeKeyWindow(psn: &psn, wid: targetWid)
     }
 
@@ -226,14 +395,115 @@ func forceFocusWindow(pid: pid_t, targetWid: CGWindowID, targetTitle: String) {
                           psnFromCGS.lowLongOfPSN  != psn.lowLongOfPSN)
 
         if psnsDiffer {
-            fputs("  [Focus] CGS Owner differs from App. Firing full-screen fallback PSN.\n", stderr)
-            _SLPSSetFrontProcessWithOptions(&psnFromCGS, targetWid, 0x2)
+            fputs("  [Focus] CGS Owner differs from App. Firing fallback PSN.\n", stderr)
+            _SLPSSetFrontProcessWithOptions(&psnFromCGS, targetWid, 0x200)
             makeKeyWindow(psn: &psnFromCGS, wid: targetWid)
         }
     }
 
-    if !axSucceeded {
-        fputs("  [Focus] Relied entirely on SkyLight CGS events.\n", stderr)
+    return psnErr == noErr || ownerCid != 0
+}
+
+@discardableResult
+func raiseAXWindow(pid: pid_t, targetWid: CGWindowID, targetTitle: String) -> Bool {
+    let axApp = AXUIElementCreateApplication(pid)
+    let axWindows: [AXUIElement] = axApp.axValue(for: kAXWindowsAttribute) ?? []
+
+    var match = axWindows.first(where: { $0.cgWindowId == targetWid })
+    if match == nil {
+        match = axWindows.first(where: {
+            let title: String? = $0.axValue(for: kAXTitleAttribute)
+            return title == targetTitle && !targetTitle.isEmpty
+        })
+    }
+
+    guard let axWin = match else {
+        return false
+    }
+
+    AXUIElementSetAttributeValue(axWin, kAXMainAttribute as CFString, true as CFTypeRef)
+    AXUIElementSetAttributeValue(axWin, kAXFocusedAttribute as CFString, true as CFTypeRef)
+    let raiseErr = AXUIElementPerformAction(axWin, kAXRaiseAction as CFString)
+    fputs("  [Focus] AX raise result: \(raiseErr.rawValue)\n", stderr)
+    return raiseErr == .success
+}
+
+func focusOnActiveSpace(pid: pid_t, targetWid: CGWindowID, targetTitle: String, axTrusted: Bool, afterSpaceSwitch: Bool) {
+    _ = skyLightFrontWindow(pid: pid, targetWid: targetWid)
+
+    if axTrusted {
+        if raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle) {
+            return
+        }
+        if afterSpaceSwitch {
+            for delay in [0.08, 0.15] {
+                Thread.sleep(forTimeInterval: delay)
+                if raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle) {
+                    return
+                }
+            }
+        }
+        fputs("  [Focus] AX raise failed (Window hidden from AX tree).\n", stderr)
+
+        if !targetTitle.isEmpty && axSelectWindowViaMenu(pid: pid, targetTitle: targetTitle) {
+            fputs("  [Focus] AX Menu Item click succeeded! Native routing triggered.\n", stderr)
+            return
+        }
+    }
+    fputs("  [Focus] Relied on SkyLight CGS events.\n", stderr)
+}
+
+func focusOtherSpace(pid: pid_t, runningApp: NSRunningApplication, targetWid: CGWindowID, targetTitle: String, axTrusted: Bool) {
+    // 1. Cleanest path: click the window in the app's Window menu so macOS + the app
+    //    orchestrate the Space transition natively with zero menu-bar desync.
+    if axTrusted && !targetTitle.isEmpty && axSelectWindowViaMenu(pid: pid, targetTitle: targetTitle) {
+        fputs("  [Focus] Native Space switch via Window menu.\n", stderr)
+        Thread.sleep(forTimeInterval: 0.3)
+        _ = skyLightFrontWindow(pid: pid, targetWid: targetWid)
+        _ = raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle)
+        return
+    }
+
+    // 2. AltTab pattern: _SLPSSetFrontProcessWithOptions(0x200) + makeKeyWindow triggers
+    //    macOS's native Space swoosh for `targetWid`, then retry AXRaise as it enters the AX tree.
+    let skyLightOk = skyLightFrontWindow(pid: pid, targetWid: targetWid)
+    if skyLightOk && axTrusted {
+        for delay in [0.1, 0.2, 0.3] {
+            Thread.sleep(forTimeInterval: delay)
+            if raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle) {
+                return
+            }
+        }
+        fputs("  [Focus] AX raise retries exhausted after SkyLight front.\n", stderr)
+        return
+    }
+
+    if skyLightOk {
+        fputs("  [Focus] Relied on SkyLight CGS events.\n", stderr)
+        return
+    }
+
+    // 3. Last resort when PSN lookup failed
+    if let bundleURL = runningApp.bundleURL {
+        fputs("  [Focus] Falling back to NSWorkspace.openApplication...\n", stderr)
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        let sema = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, error in
+            if let error = error {
+                fputs("openApplication error: \(error)\n", stderr)
+                sema.signal()
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            _ = raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle)
+            sema.signal()
+        }
+        sema.wait()
+    } else {
+        runningApp.activate()
+        Thread.sleep(forTimeInterval: 0.4)
+        _ = raiseAXWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle)
     }
 }
 
@@ -300,12 +570,7 @@ guard let pid = targetPID else {
     exit(1)
 }
 
-guard let pid = targetPID else {
-    fputs("Usage: switch --pid <pid> [--title <title>] [--bounds <x,y,w,h>]\n", stderr)
-    exit(1)
-}
-
-checkAccessibilityTrust()
+let axTrusted = checkAccessibilityTrust()
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MARK: - Window selection & Diagnostics
@@ -367,46 +632,27 @@ guard let runningApp = NSRunningApplication(processIdentifier: pid) else {
     exit(1)
 }
 
-wakeElectronAXTree(pid: pid)
+if axTrusted {
+    wakeElectronAXTree(pid: pid)
+}
 
-if target.onScreen {
-    // ── Same Space ───────────────────────────────────────────────────────────
-    fputs("Window is on current Space — raising directly.\n", stderr)
-    forceFocusWindow(pid: pid, targetWid: target.wid, targetTitle: target.title)
+switch switchToWindowSpaceIfNeeded(wid: target.wid) {
+case .switched:
+    focusOnActiveSpace(pid: pid, targetWid: target.wid, targetTitle: target.title, axTrusted: axTrusted, afterSpaceSwitch: true)
 
-} else {
-    // ── Other Space ──────────────────────────────────────────────────────────
-    fputs("Window is on another Space — switching via NSWorkspace...\n", stderr)
+case .alreadyCurrent:
+    focusOnActiveSpace(pid: pid, targetWid: target.wid, targetTitle: target.title, axTrusted: axTrusted, afterSpaceSwitch: false)
 
-    guard let bundleURL = runningApp.bundleURL else {
-        fputs("Warning: app has no bundle URL; falling back to activate()\n", stderr)
-        runningApp.activate()
-        Thread.sleep(forTimeInterval: 0.4)
-        forceFocusWindow(pid: pid, targetWid: target.wid, targetTitle: target.title)
-        exit(0)
+case .unavailable:
+    if target.onScreen {
+        focusOnActiveSpace(pid: pid, targetWid: target.wid, targetTitle: target.title, axTrusted: axTrusted, afterSpaceSwitch: false)
+    } else {
+        focusOtherSpace(
+            pid: pid,
+            runningApp: runningApp,
+            targetWid: target.wid,
+            targetTitle: target.title,
+            axTrusted: axTrusted
+        )
     }
-
-    let config = NSWorkspace.OpenConfiguration()
-    config.activates = true
-
-    let targetWid = target.wid
-    let targetTitle = target.title
-    let sema = DispatchSemaphore(value: 0)
-
-    NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, error in
-        if let error = error {
-            fputs("openApplication error: \(error)\n", stderr)
-            sema.signal()
-            return
-        }
-
-        // Wait a beat for the openApplication space switch to settle.
-        // Once the app is active, the Menu click will force it to route to the correct internal window.
-        Thread.sleep(forTimeInterval: 0.2)
-        forceFocusWindow(pid: pid, targetWid: targetWid, targetTitle: targetTitle)
-
-        sema.signal()
-    }
-
-    sema.wait()
 }

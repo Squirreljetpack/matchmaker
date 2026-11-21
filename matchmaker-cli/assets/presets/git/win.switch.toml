@@ -91,7 +91,7 @@ $ref = {1}
 $counts = (git rev-list --left-right --count "HEAD...$ref") -split '\s+'
 $commits = git rev-list --count $ref
 Write-Output ("behind: " + $counts[0] + " ahead: " + $counts[1] + " commits: " + $commits)
-Write-Output ('-' * [Math]::Max([int]$env:COLUMNS, 1))
+Write-Output ('─' * [Math]::Max([int]$env:COLUMNS, 1))
 git log --color=always --left-right --oneline "...$ref"
 '''
 frame = { title = "Ahead/Behind" }

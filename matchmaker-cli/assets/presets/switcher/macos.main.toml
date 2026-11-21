@@ -26,13 +26,14 @@ trim = true
 
 [columns]
 split = "\\n"
-max = 4
+max = 5
 
 names = [
     { name = "title", options = "Optional" },
     { name = "app", options = "Optional | OrUseDefault" },
     { name = "pid", hidden = true },
     { name = "bounds", hidden = true },
+    { name = "id", hidden = true },
 ]
 
 default = "title"
@@ -46,39 +47,62 @@ wrap = false
 
 [[preview.layout]]
 command = '''
-echo "Name:   "{app}
-echo "Title:  "{title}
-echo "PID:    "{pid}
-printf "%${COLUMNS}s\n" | tr ' ' '-'
-# echo
+win={id}
+shot="/tmp/mm_win_${win}.png"
 
-pid={pid}; app={app}; eval "$RESOLVE_APP"
-[[ -z "$app_path" ]] && exit
-
-# Extract sanitized app path for caching.
-tmp_icon="/tmp/mm_window_$(echo "$app_path" | tr '*./ ' '____').png"
-
-icon_file=$(defaults read "$app_path/Contents/Info" CFBundleIconFile 2>/dev/null)
-[[ -z "$icon_file" ]] && exit
-[[ "$icon_file" != *.* ]] && icon_file="$icon_file.icns"
-
-icon_path="$app_path/Contents/Resources/$icon_file"
-[[ -f "$icon_path" ]] || exit
-
-if ! [[ -f "$tmp_icon" ]]; then
-    sips -s format png "$icon_path" --out "$tmp_icon" >/dev/null 2>&1
+# Show the frame already on disk, then refresh it for the next selection:
+# capturing here would otherwise stall every cursor move by a capture time.
+if [[ -s "$shot" ]]; then
+    mm image "$shot" hfit=contain vfit=contain
+    cached=1
 fi
 
-[[ -f "$tmp_icon" ]] && mm image "$tmp_icon" hfit=contain:$COLUMNS vfit=contain:10
+tmp="${shot}.$$"
+if screencapture -x -o -l"$win" "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
+    mv -f "$tmp" "$shot"
+    (( cached )) || mm image "$shot" hfit=contain vfit=contain
+else
+    rm -f "$tmp"
+fi
 '''
 side = "right"
 percentage = 40
-min = 30
+
+[[preview.layout]]
+command = '''
+pid={pid}; app={app}; eval "$RESOLVE_APP"
+
+# Resolve and cache the app icon. This must be the preview's first line: `mm image`
+# must open the output or the token is shown as text.
+if [[ -n "$app_path" ]]; then
+   # Extract sanitized app path for caching.
+   tmp_icon="/tmp/mm_window_$(echo "$app_path" | tr '*./ ' '____').png"
+
+   icon_file=$(defaults read "$app_path/Contents/Info" CFBundleIconFile 2>/dev/null)
+   if [[ -n "$icon_file" ]]; then
+       [[ "$icon_file" != *.* ]] && icon_file="$icon_file.icns"
+       icon_path="$app_path/Contents/Resources/$icon_file"
+
+       if [[ -f "$icon_path" ]]; then
+           if ! [[ -f "$tmp_icon" ]]; then
+               sips -s format png "$icon_path" --out "$tmp_icon" >/dev/null 2>&1
+           fi
+           [[ -f "$tmp_icon" ]] && mm image "$tmp_icon" hfit=contain:$COLUMNS vfit=contain:10
+       fi
+   fi
+fi
+
+echo "Name:   "{app}
+echo "Title:  "{title}
+echo "PID:    "{pid}
+'''
+side = "right"
+min = 20
 max = 20
 
 [binds]
 "enter" = "@accept"
-"@accept" = '''Become(launchctl asuser $(id -u) "$(dirname -- "$MM_OVERRIDE")"/switch --pid {pid} --title {title} --bounds {bounds})'''
+"@accept" = '''Become("$(dirname -- "$MM_OVERRIDE")"/switch --pid {pid} --title {title} --bounds {bounds})'''
 "@return" = "Accept"
 "@copy" = '''CopyAsync(
 pid={pid}; app={app}; eval "$RESOLVE_APP"

@@ -13,14 +13,16 @@ Tweaks, or a vendor application.
 mm -o linux/prefpanes
 ```
 
-Requirements: `bash`, `find`, `grep`, and `xargs`. No setup is needed beyond
+Requirements: `bash`, `find`, `grep`, `sed`, and `sort`. The icon theme is read
+from whatever the desktop provides (`gsettings`, `kreadconfig6`/`kreadconfig5`,
+`xfconf-query`, `lxqt.conf`, `desktop.conf`), so no setup is needed beyond
 having desktop entries in one of the standard application directories.
 
-The populating command searches `/usr/share/applications`,
-`/usr/local/share/applications`, and `~/.local/share/applications` for
-`.desktop` files whose `Categories` contain `Settings`. It reads the first
-`Name`, `Comment`, and `Exec` fields and skips entries that have no name or no
-executable.
+The populating script, `prefpanes.sh`, sits next to the preset. It searches
+`/usr/share/applications`, `/usr/local/share/applications`, and
+`~/.local/share/applications` for `.desktop` files whose `Categories` contain
+`Settings`. It reads the first `Name`, `Comment`, `Exec`, and `Icon` fields and
+skips entries that have no name or no executable.
 
 When `XDG_CURRENT_DESKTOP` is set, entries are filtered by their `OnlyShowIn`
 and `NotShowIn` lists. If the variable is unset, every Settings entry is shown,
@@ -28,7 +30,18 @@ including panels intended for a different desktop environment. The `Exec`
 field's `%`-style field codes are stripped before the command is displayed.
 
 One row is one panel. The description column is the entry's comment, or
-`Settings` when it has no comment; the command is shown in the preview.
+`Settings` when it has no comment; the entry's icon and command are shown in the
+preview. `Icon` names are resolved by `icons.sh`, which searches the desktop's
+theme, the themes it inherits, and then `hicolor`, scalables before rasters and
+the plain icon before its `-symbolic` twin. Panels whose icon is not installed
+simply have no icon. `icons.sh` also runs on its own, which is the quickest way
+to see what a name resolves to:
+
+```sh
+cd "$(dirname "$(mm preset linux/prefpanes)")"
+./icons.sh cs-date-time org.gnome.Settings-about-symbolic
+```
+
 `<enter>` runs the selected panel's `Exec` line and exits Matchmaker, so this
 picker is a launcher rather than a manager. The desktop entry is opened as-is;
 no settings are modified by the preset itself.

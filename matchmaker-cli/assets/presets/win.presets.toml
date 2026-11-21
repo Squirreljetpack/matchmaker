@@ -12,7 +12,7 @@ if not r.ok then error("mm preset --list failed: " .. r.stderr) end
 -- `win.`/`unix.`/… marks the file for one platform; the preset's name is the
 -- one without the prefix (Lua patterns have no alternation).
 local function platform_name(name)
-  for _, prefix in ipairs({ "win.", "windows.", "macos.", "linux.", "unix." }) do
+  for _, prefix in ipairs({ "win.", "macos.", "linux.", "unix." }) do
     if name:sub(1, #prefix) == prefix then return name:sub(#prefix + 1) end
   end
   return name

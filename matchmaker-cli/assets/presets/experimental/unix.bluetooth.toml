@@ -76,16 +76,16 @@ show = true
 [[preview.layout]]
 command = '''
 info=$(timeout 3 bluetoothctl info {mac} 2>/dev/null || true)
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo "  "{name}"  ("{mac}")"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo "$info" | awk -F': ' '
     /^[ \t]+(Connected|Paired|Trusted|Blocked|Icon|RSSI|Battery Percentage):/ {
         k = $1; gsub(/^[ \t]+/, "", k)
         printf "%-18s %s\n", k ":", $2
     }
 '
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo "$info"
 '''
 frame = { title = "Device Info" }

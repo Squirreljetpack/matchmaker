@@ -226,7 +226,7 @@ rg.toml               win.rg.toml
 zellij/unix.base.toml zellij/unix.session.toml
 ```
 
-The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and
+The prefixes are `win.`, `macos.`, `linux.` and
 `unix.` (both unixes). A platform keeps the files prefixed for itself and
 ignores the others, so `mm preset --list` never lists another platform's presets
 nor the plain file that a variant of the same name shadows, and `-o <name>`,
@@ -238,6 +238,15 @@ mm -o ps            # ps/win.main.toml on Windows, ps/main.toml elsewhere
 mm -o man           # unix.man.toml on unix, nothing on Windows
 mm -o zellij/session # zellij/unix.session.toml
 ```
+
+A preset that exists for one OS only can live in that OS's folder instead of
+carrying a prefix on every file: `macos/`, `linux/`, and `win/`. A name the
+presets root does not answer falls back to this platform's folder, so
+`mm -o prefpanes` finds `macos/prefpanes.toml` on macOS and
+`linux/prefpanes.toml` on Linux, and `mm preset --list` omits the folders of
+other platforms. A folder can also bind itself with a marker file (`.win`,
+`.linux`, `.macos`, `.unix`): `--download` refuses it on another
+platform and `--list` hides it.
 
 Write references inside a prefixed file the way they should read *after* a
 download, where `--download` strips the prefix: `base = "base.toml"`, not

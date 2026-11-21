@@ -41,17 +41,15 @@ expr_as_path_fn!(
 );
 
 /// Every OS prefix a shipped file may carry.
-const ALL_OS_PREFIXES: [&str; 5] = ["win.", "windows.", "macos.", "linux.", "unix."];
+const ALL_OS_PREFIXES: [&str; 4] = ["win.", "macos.", "linux.", "unix."];
 
 /// The prefixes that apply to the running platform, most specific first.
 ///
-/// `win.` and `windows.` are one platform under two spellings: the shipped
-/// presets use `win.` while `-o FOLDER` has always probed `<consts::OS>.main.toml`.
 /// On the unixes the OS prefix wins over the family prefix, so a `linux.`/`macos.`
 /// file takes precedence over its `unix.` sibling.
 pub(crate) fn os_prefixes() -> &'static [&'static str] {
     if cfg!(target_os = "windows") {
-        &["win.", "windows."]
+        &["win."]
     } else if cfg!(target_os = "macos") {
         &["macos.", "unix."]
     } else if cfg!(target_os = "linux") {
@@ -61,7 +59,42 @@ pub(crate) fn os_prefixes() -> &'static [&'static str] {
     }
 }
 
-/// Split an OS prefix (`win.`, `windows.`, `macos.`, `linux.`, `unix.`) off
+/// The presets subfolder that holds this platform's own presets, if the
+/// collection uses one: `macos/prefpanes.toml` answers `-o prefpanes`.
+fn os_folder() -> Option<&'static str> {
+    if cfg!(target_os = "windows") {
+        Some("win")
+    } else if cfg!(target_os = "macos") {
+        Some("macos")
+    } else if cfg!(target_os = "linux") {
+        Some("linux")
+    } else {
+        None
+    }
+}
+
+/// Marker files that bind a preset folder to a platform.
+pub(crate) const PLATFORM_MARKERS: [&str; 4] = [".win", ".linux", ".macos", ".unix"];
+
+/// True when the folder has no platform marker files, or at least one marker
+/// matches the running platform.
+pub(crate) fn folder_allowed(siblings: &[&str]) -> bool {
+    let has_marker = siblings.iter().any(|n| PLATFORM_MARKERS.contains(n));
+    if !has_marker {
+        return true;
+    }
+    if cfg!(target_os = "windows") {
+        siblings.contains(&".win")
+    } else if cfg!(target_os = "macos") {
+        siblings.iter().any(|n| matches!(*n, ".macos" | ".unix"))
+    } else if cfg!(target_os = "linux") {
+        siblings.iter().any(|n| matches!(*n, ".linux" | ".unix"))
+    } else {
+        siblings.contains(&".unix")
+    }
+}
+
+/// Split an OS prefix (`win.`, `macos.`, `linux.`, `unix.`) off
 /// `name`, returning the prefix and the remainder.
 pub fn split_os_prefix(name: &str) -> Option<(&'static str, &str)> {
     ALL_OS_PREFIXES
@@ -176,21 +209,41 @@ pub fn resolve_platform_file(path: &Path) -> PathBuf {
 
 /// The file a preset name (`ps`, `zellij/session`, `man`) refers to for this
 /// platform: the platform's `main.toml` inside the named directory, otherwise
-/// the platform-prefixed `<name>.toml`. The result may not exist.
+/// the platform-prefixed `<name>.toml`. A name the presets root does not answer
+/// falls back to this platform's own subfolder (`macos/prefpanes.toml` for
+/// `prefpanes`). The result may not exist.
 pub fn preset_file(name: impl AsRef<Path>) -> PathBuf {
-    let presets = presets_path();
-    let main_toml = resolve_platform_path(&presets.join(name.as_ref()), "main.toml");
-    if main_toml.is_file() {
-        return main_toml;
+    preset_file_in(presets_path(), name.as_ref())
+}
+
+/// [`preset_file`] under an explicit presets root.
+fn preset_file_in(presets: &Path, name: &Path) -> PathBuf {
+    if let Some(path) = resolve_preset(presets, name) {
+        return path;
     }
-    resolve_platform_file(&presets.join(name.as_ref()).with_extension("toml"))
+    let local = os_folder().and_then(|folder| resolve_preset(&presets.join(folder), name));
+    // A name that resolves nowhere keeps naming the top-level spelling, the
+    // generic one.
+    local.unwrap_or_else(|| resolve_platform_file(&presets.join(name).with_extension("toml")))
+}
+
+/// The first existing file `name` resolves to inside `dir`: the platform's
+/// `<name>/main.toml`, then the platform-prefixed `<name>.toml`.
+fn resolve_preset(dir: &Path, name: &Path) -> Option<PathBuf> {
+    let base = dir.join(name);
+    let main_toml = resolve_platform_path(&base, "main.toml");
+    if main_toml.is_file() {
+        return Some(main_toml);
+    }
+    let plain = resolve_platform_file(&base.with_extension("toml"));
+    plain.is_file().then_some(plain)
 }
 
 /// Return all installed `.toml` presets as sorted absolute paths.
 ///
-/// Files prefixed for another platform are omitted, and `base.toml` (prefixed or
-/// not) is a configuration parent rather than a selectable preset. The returned
-/// paths keep their on-disk names.
+/// Files and folders bound to another platform are omitted, and `base.toml`
+/// (prefixed or not) is a configuration parent rather than a selectable preset.
+/// The returned paths keep their on-disk names.
 pub fn preset_paths() -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     collect_preset_paths(presets_path(), &mut paths)?;
@@ -209,6 +262,10 @@ fn collect_preset_paths(dir: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> 
     }
 
     let names: Vec<&str> = entries.iter().map(|(name, ..)| name.as_str()).collect();
+
+    if !folder_allowed(&names) {
+        return Ok(());
+    }
 
     for (name, path, file_type) in &entries {
         let Some(local) = platform_name(name) else {
@@ -242,7 +299,7 @@ fn collect_preset_paths(dir: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> 
 mod tests {
     use super::*;
 
-    const WINDOWS: [&str; 2] = ["win.", "windows."];
+    const WINDOWS: [&str; 1] = ["win."];
     const LINUX: [&str; 2] = ["linux.", "unix."];
 
     fn scratch(name: &str) -> PathBuf {
@@ -259,22 +316,20 @@ mod tests {
             assert_eq!(platform_name(&name), Some("x.toml"), "{name}");
         }
         assert_eq!(platform_name("x.toml"), Some("x.toml"));
-        // `windows.` is not a prefix on any unix, and `win.` is not one on Windows.
+        // A prefix for another platform hides the file, and a spelling that is
+        // not in the table is an ordinary name.
         let foreign = if cfg!(target_os = "windows") {
             "linux."
         } else {
             "win."
         };
         assert_eq!(platform_name(&format!("{foreign}x.toml")), None);
+        assert_eq!(platform_name("windows.x.toml"), Some("windows.x.toml"));
     }
 
     #[test]
     fn platform_name_accepts_any_prefix_list() {
         assert_eq!(platform_name_with("win.x.toml", &WINDOWS), Some("x.toml"));
-        assert_eq!(
-            platform_name_with("windows.x.toml", &WINDOWS),
-            Some("x.toml")
-        );
         assert_eq!(platform_name_with("win.x.toml", &LINUX), None);
         assert_eq!(platform_name_with("unix.x.toml", &LINUX), Some("x.toml"));
         assert_eq!(platform_name_with("x.toml", &WINDOWS), Some("x.toml"));
@@ -332,5 +387,61 @@ mod tests {
         assert!(resolved.is_absolute());
         let text = resolved.to_string_lossy();
         assert!(!text.starts_with(r"\\?"), "{text}");
+    }
+
+    #[test]
+    fn a_preset_name_falls_back_to_this_platforms_folder() {
+        let Some(folder) = os_folder() else {
+            return;
+        };
+        let root = scratch("mm_preset_file_fallback");
+        let local = root.join(folder);
+        fs::create_dir_all(&local).unwrap();
+
+        // The presets root answers first, the OS folder is the fallback.
+        fs::write(root.join("x.toml"), "").unwrap();
+        fs::write(local.join("x.toml"), "").unwrap();
+        assert_eq!(preset_file_in(&root, Path::new("x")), root.join("x.toml"));
+        fs::remove_file(root.join("x.toml")).unwrap();
+        assert_eq!(preset_file_in(&root, Path::new("x")), local.join("x.toml"));
+
+        // A folder preset resolves its `main.toml` in the OS folder too.
+        fs::create_dir_all(local.join("y")).unwrap();
+        fs::write(local.join("y").join("main.toml"), "").unwrap();
+        assert_eq!(
+            preset_file_in(&root, Path::new("y")),
+            local.join("y").join("main.toml")
+        );
+
+        // A name that resolves nowhere keeps naming the top-level file.
+        assert_eq!(preset_file_in(&root, Path::new("z")), root.join("z.toml"));
+    }
+
+    #[test]
+    fn listing_keeps_only_this_platforms_folders() {
+        let root = scratch("mm_collect_preset_paths");
+        fs::write(root.join("top.toml"), "").unwrap();
+        // A folder is bound to a platform by its marker file.
+        let folders = [("win", ".win"), ("linux", ".linux"), ("macos", ".macos")];
+        for (folder, marker) in folders {
+            let dir = root.join(folder);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(marker), "").unwrap();
+            fs::write(dir.join("x.toml"), "").unwrap();
+        }
+        let shared = root.join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(shared.join("y.toml"), "").unwrap();
+
+        let mut paths = Vec::new();
+        collect_preset_paths(&root, &mut paths).unwrap();
+
+        assert!(paths.contains(&canonicalize(root.join("top.toml")).unwrap()));
+        assert!(paths.contains(&canonicalize(shared.join("y.toml")).unwrap()));
+        let listed =
+            |folder: &str| paths.contains(&canonicalize(root.join(folder).join("x.toml")).unwrap());
+        assert_eq!(listed("win"), cfg!(target_os = "windows"));
+        assert_eq!(listed("linux"), cfg!(target_os = "linux"));
+        assert_eq!(listed("macos"), cfg!(target_os = "macos"));
     }
 }

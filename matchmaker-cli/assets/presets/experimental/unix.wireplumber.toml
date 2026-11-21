@@ -79,9 +79,9 @@ command = '''
 vol_line=$(wpctl get-volume {id} 2>/dev/null || true)
 inspect=$(wpctl inspect {id} 2>/dev/null || true)
 
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo "  "{name}"  ("{kind}" #" {id}")"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 if [ -n "$vol_line" ]; then
     echo "$vol_line" | awk '{
         v = $2 + 0; pct = int(v * 100 + 0.5)

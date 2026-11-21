@@ -1,10 +1,22 @@
 import Foundation
 import CoreGraphics
 import AppKit
+import ApplicationServices
 
 // --- Configuration ---
 let filterBlankWindows = true
+let includeAll = CommandLine.arguments.dropFirst().contains("--all")
 // ---------------------
+
+var hasScreenRecording = CGPreflightScreenCaptureAccess()
+if !hasScreenRecording {
+    hasScreenRecording = CGRequestScreenCaptureAccess()
+}
+
+if !AXIsProcessTrusted() {
+    let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+}
 
 let options = CGWindowListOption(arrayLiteral: .optionAll)
 guard let windowListInfo = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
@@ -21,40 +33,36 @@ for window in windowListInfo {
 
     guard let appName = window[kCGWindowOwnerName as String] as? String, !appName.isEmpty else { continue }
 
-    let rawTitle = window[kCGWindowName as String] as? String ?? ""
-    if filterBlankWindows && rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        continue
-    }
-    let title = rawTitle.isEmpty ? "<Blank/No Permission>" : rawTitle
+    guard let boundsDict = window[kCGWindowBounds as String] as? [String: Any],
+          let x = boundsDict["X"] as? CGFloat,
+          let y = boundsDict["Y"] as? CGFloat,
+          let w = boundsDict["Width"] as? CGFloat,
+          let h = boundsDict["Height"] as? CGFloat,
+          w > 0, h > 0 else { continue }
+    let boundsString = "\(Int(x)),\(Int(y)),\(Int(w)),\(Int(h))"
 
     let rawPid = window[kCGWindowOwnerPID as String] as? Int32 ?? 0
-    var pid = rawPid
+    let pid = rawPid
+    let isRegularApp = NSRunningApplication(processIdentifier: rawPid)?.activationPolicy == .regular
+    if !includeAll && !isRegularApp { continue }
 
-    // // The Electron Fix: Map background/helper processes to the Main app process
-    // if let app = NSRunningApplication(processIdentifier: rawPid) {
-    //     // macOS assigns .regular to main apps that appear in the Dock.
-    //     // Helper processes get .accessory or .prohibited.
-    //     if app.activationPolicy != .regular, let bundleId = app.bundleIdentifier {
-    //         let mainApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
-    //         // Find the parent instance that is an actual interactive app
-    //         if let mainApp = mainApps.first(where: { $0.activationPolicy == .regular }) {
-    //             pid = mainApp.processIdentifier
-    //         }
-    //     }
-    // }
+    let windowId = window[kCGWindowNumber as String] as? Int ?? 0
 
-    // Format bounds as "X,Y,W,H" for easy parsing
-    var boundsString = "0,0,0,0"
-    if let boundsDict = window[kCGWindowBounds as String] as? [String: Any],
-       let x = boundsDict["X"] as? CGFloat,
-       let y = boundsDict["Y"] as? CGFloat,
-       let w = boundsDict["Width"] as? CGFloat,
-       let h = boundsDict["Height"] as? CGFloat {
-        boundsString = "\(Int(x)),\(Int(y)),\(Int(w)),\(Int(h))"
+    let rawTitle = window[kCGWindowName as String] as? String ?? ""
+    let trimmedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmedTitle.isEmpty {
+        if hasScreenRecording {
+            if filterBlankWindows { continue }
+        } else if !isRegularApp {
+            // Without Screen Recording permission, CGWindowList omits titles for other apps.
+            // Keep regular GUI apps visible with a placeholder so the picker isn't empty.
+            continue
+        }
     }
+    let title = trimmedTitle.isEmpty ? "<Needs Permission Grant>" : rawTitle
 
-    // Columns: Title \n App \n PID \n Bounds \0
-    print("\(title)\n\(appName)\n\(pid)\n\(boundsString)", terminator: "\0")
+    // Columns: Title \n App \n PID \n Bounds \n WindowID \0
+    print("\(title)\n\(appName)\n\(pid)\n\(boundsString)\n\(windowId)", terminator: "\0")
 }
 
 // Redirect errors to stderr

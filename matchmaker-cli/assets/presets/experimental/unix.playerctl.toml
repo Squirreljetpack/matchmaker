@@ -80,7 +80,7 @@ echo "Status: "{status}"  |  Vol: $vol_str  |  Time: $time_str"
 echo "Title:  "{title}
 echo "Artist: "{artist}
 echo "Album:  "{album}
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 '''
 frame = { title = "Now Playing" }
 

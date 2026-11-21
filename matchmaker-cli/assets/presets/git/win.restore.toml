@@ -215,7 +215,7 @@ prompt = "restore> "
 Write-Output 'Restoring:'
 $paths = @(Write-Output {$0})
 foreach ($f in $paths) { Write-Output $f }
-Write-Output ('-' * [Math]::Max([int]$env:COLUMNS, 1))
+Write-Output ('─' * [Math]::Max([int]$env:COLUMNS, 1))
 )'''
 
 # --- Scripts ---
@@ -248,7 +248,7 @@ if ($sel.Count -eq 2) {
 }
 $commits = git rev-list --count $b
 Write-Output ("behind: " + $counts[0] + " ahead: " + $counts[1] + " commits: " + $commits)
-Write-Output ('-' * [Math]::Max([int]$env:COLUMNS, 1))
+Write-Output ('─' * [Math]::Max([int]$env:COLUMNS, 1))
 git log --color=always --left-right --oneline "$a...$b"
 )'''
 

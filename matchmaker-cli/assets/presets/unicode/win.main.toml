@@ -62,7 +62,7 @@ for ($i = 0; $i -lt $char.Length; $i++) {
 $codes = ($cps | ForEach-Object { 'U+{0:X4}' -f $_ }) -join ' '
 
 $width = if ($env:COLUMNS -and [int]$env:COLUMNS -gt 0) { [int]$env:COLUMNS } else { 80 }
-$rule = '-' * $width
+$rule = '─' * $width
 Write-Output $rule
 Write-Output "  $char  $name"
 Write-Output $rule
@@ -95,7 +95,7 @@ if ($env:MM_INDEX -eq '1') {
 
 "@show" = '''RunPreview(
 $width = if ($env:COLUMNS -and [int]$env:COLUMNS -gt 0) { [int]$env:COLUMNS } else { 80 }
-$rule = '-' * $width
+$rule = '─' * $width
 if ($env:MM_INDEX -eq '1') {
     $meta = {meta}
     $subgroup, $rest = $meta -split ' \| ', 2

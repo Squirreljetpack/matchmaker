@@ -89,13 +89,11 @@ if ! [[ -f "$tmp_icon" ]]; then
 fi
 
 # Final Display (cached or newly created)
-[[ -f "$tmp_icon" ]] && mm image "$tmp_icon" header_lines=4 hfit=contain:16
+[[ -f "$tmp_icon" ]] && mm image "$tmp_icon" hfit=contain:16
 
-echo "Name:    "{name}
-[[ -n "$section" ]] && echo "Section: "{section}
-echo "Target:  $target"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf '\n\033[3m%s: %s\033[0m\n' {name} {target}
 '''
+max = 20
 
 [binds]
 "0,1^^@accept" = '''Become(

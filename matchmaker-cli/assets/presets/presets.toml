@@ -11,7 +11,7 @@ mm preset --list | while IFS= read -r p; do
     base="${name##*/}"
     prefix="${base%%.*}."
     case "$prefix" in
-        win.|windows.|macos.|linux.|unix.) base="${base#"$prefix"}" ;;
+        win.|macos.|linux.|unix.) base="${base#"$prefix"}" ;;
     esac
     if [ -n "$sub" ]; then name="$sub/$base"; else name="$base"; fi
     case "$name" in

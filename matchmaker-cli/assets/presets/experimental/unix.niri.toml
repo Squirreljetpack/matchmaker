@@ -79,7 +79,7 @@ elif ((MM_INDEX == 1)); then
 else
     ws_id=$(niri msg -j workspaces | jq -r --argjson idx {id} '.[] | select(.idx == $idx) | .id' | head -n 1)
     niri msg -j workspaces | jq --argjson idx {id} '.[] | select(.idx == $idx)'
-    printf "%${COLUMNS}s\n" | tr ' ' '-'
+    printf "%${COLUMNS}s\n" | sed 's/ /─/g'
     if [ -n "$ws_id" ]; then
         niri msg -j windows | jq -r --argjson ws "$ws_id" '.[] | select(.workspace_id == $ws) | "\(.id)\t\(.app_id // "-")\t\(.title // "")"'
     fi

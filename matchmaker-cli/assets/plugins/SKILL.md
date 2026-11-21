@@ -107,7 +107,7 @@ rg.toml               win.rg.toml
 zellij/unix.session.toml
 ```
 
-The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm preset --list` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm preset --download` resolve to this platform's spelling first and the plain file last. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
+The prefixes are `win.`, `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm preset --list` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm preset --download` resolve to this platform's spelling first and the plain file last. A preset that exists for one OS only may live in that OS's folder (`macos/`, `linux/`, `win/`) instead: `-o <name>` and `mm preset <name>` fall back to this platform's folder, and `mm preset --list` hides the folders of other platforms. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
 
 Shell payloads need a pin, because an empty `shell` falls to a startup heuristic that can find `cmd.exe` instead of PowerShell:
 

@@ -47,7 +47,7 @@ behind=$1
 ahead=$2
 commits=$(git rev-list --count {1})
 echo "behind: $behind ahead: $ahead commits: $commits"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 git log --color=always --left-right --oneline ...{1}
 '''
 frame = { title = "Ahead/Behind" }

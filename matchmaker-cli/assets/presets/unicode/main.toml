@@ -48,9 +48,9 @@ codes=$(printf '%s' "$char" | LC_ALL=C od -An -v -tu1 | tr '\n' ' ' | awk '{
     }
 }')
 
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 echo "  $char  $name"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 
 if ((MM_INDEX == 0)); then
     echo "Code:     $codes"
@@ -90,7 +90,7 @@ fi
 "@show" = '''RunPreview(
     if ((MM_INDEX == 0)); then
         echo "Unicode Categories:"
-        printf "%${COLUMNS}s\n" | tr ' ' '-'
+        printf "%${COLUMNS}s\n" | sed 's/ /─/g'
         echo "Uppercase_Letter      Lowercase_Letter      Titlecase_Letter"
         echo "Modifier_Letter       Other_Letter"
         echo "Decimal_Number        Letter_Number         Other_Number"
@@ -103,7 +103,7 @@ fi
         meta={meta}
         subgroup="${meta%% | *}"
         echo "Emoji Metadata"
-        printf "%${COLUMNS}s\n" | tr ' ' '-'
+        printf "%${COLUMNS}s\n" | sed 's/ /─/g'
         echo "Group:    "{cat}
         echo "Subgroup: $subgroup"
         if [[ "$meta" == *" | "* ]]; then

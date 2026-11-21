@@ -46,7 +46,7 @@ shell = ["powershell", "-NoProfile", "-Command"]
 # Tree view
 command = '''
 $width = if ($env:COLUMNS -and [int]$env:COLUMNS -gt 0) { [int]$env:COLUMNS } else { 80 }
-$rule = '-' * $width
+$rule = '─' * $width
 Write-Output $rule
 Write-Output {word}
 Write-Output $rule

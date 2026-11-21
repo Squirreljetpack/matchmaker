@@ -24,13 +24,37 @@ content = ["Title", "App"]
 show = true
 wrap = false
 
+# [[preview.layout]]
+# command = '''
+# echo "Name:   "{app}
+# echo "Title:  "{title}
+# echo "PID:    "{pid}
+# echo "ID:     "{id}
+# '''
+# side = "right"
+# percentage = 40
+# min = 30
+# max = 120
+
 [[preview.layout]]
 command = '''
-echo "Name:   "{app}
-echo "Title:  "{title}
-printf "%${COLUMNS}s\n" | tr ' ' '-'
-echo "PID:    "{pid}
-echo "ID:     "{id}
+win={id}
+shot="/tmp/mm_win_${win}.png"
+
+# Show the frame already on disk, then refresh it for the next selection:
+# capturing here would otherwise stall every cursor move by a capture time.
+if [[ -s "$shot" ]]; then
+    mm image "$shot" hfit=contain vfit=contain
+    cached=1
+fi
+
+tmp="${shot}.$$.png"
+if import -window "$win" "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
+    mv -f "$tmp" "$shot"
+    (( cached )) || mm image "$shot" hfit=contain vfit=contain
+else
+    rm -f "$tmp"
+fi
 '''
 side = "right"
 percentage = 40

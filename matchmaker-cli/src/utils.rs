@@ -142,28 +142,6 @@ fn download_local_name<'a>(name: &'a str, siblings: &[&str]) -> Option<&'a str> 
         .then_some(local)
 }
 
-const PLATFORM_MARKERS: [&str; 5] = [".win", ".linux", ".mac", ".macos", ".unix"];
-
-/// True when the folder has no platform marker files, or at least one marker
-/// matches the running platform.
-fn is_folder_allowed(siblings: &[&str]) -> bool {
-    let has_marker = siblings.iter().any(|n| PLATFORM_MARKERS.contains(n));
-    if !has_marker {
-        return true;
-    }
-    if cfg!(target_os = "windows") {
-        siblings.contains(&".win")
-    } else if cfg!(target_os = "macos") {
-        siblings
-            .iter()
-            .any(|n| matches!(*n, ".mac" | ".macos" | ".unix"))
-    } else if cfg!(target_os = "linux") {
-        siblings.iter().any(|n| matches!(*n, ".linux" | ".unix"))
-    } else {
-        siblings.contains(&".unix")
-    }
-}
-
 /// Add the executable bit to `path`. A no-op on platforms without POSIX
 /// permission bits.
 #[cfg(unix)]
@@ -267,7 +245,7 @@ pub fn handle_download(download: &String, folder_exclude_extensions: &[&str]) ->
         .map(|item| item.name.as_str())
         .collect();
 
-    if !is_folder_allowed(&siblings) {
+    if !crate::paths::folder_allowed(&siblings) {
         ebog!("'{}' is not supported on your platform.", subfolder);
         exit(1);
     }
@@ -277,7 +255,7 @@ pub fn handle_download(download: &String, folder_exclude_extensions: &[&str]) ->
             continue;
         }
 
-        if PLATFORM_MARKERS.contains(&item.name.as_str()) {
+        if crate::paths::PLATFORM_MARKERS.contains(&item.name.as_str()) {
             continue;
         }
 

@@ -63,8 +63,8 @@ pub struct PagerConfig {
     pub follow: bool,
     /// Footer prompt text shown by the pager.
     pub prompt: Option<String>,
-    /// Start with line wrapping off.
-    pub horizontal_scroll: bool,
+    /// Enable line wrapping.
+    pub wrap: bool,
     /// Enable horizontal mouse wheel scrolling (`scroll:left` / `scroll:right`).
     pub mouse_horizontal_scroll: bool,
     /// Queries with no uppercase chars match case-insensitively; queries
@@ -93,7 +93,7 @@ impl Default for PagerConfig {
             line_numbers: false,
             follow: false,
             prompt: None,
-            horizontal_scroll: true,
+            wrap: false,
             mouse_horizontal_scroll: false,
             smart_case: true,
             smart_changes: false,

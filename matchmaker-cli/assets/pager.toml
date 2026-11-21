@@ -12,8 +12,8 @@ follow = false
 # Footer prompt text. Unset shows "alt-h for help, q to quit"; "" hides it.
 # prompt = "alt-h for help, q to quit"
 
-# Start with line wrapping off.
-horizontal_scroll = true
+# Enable line wrapping.
+wrap = false
 
 # Enable horizontal mouse wheel scrolling.
 mouse_horizontal_scroll = false

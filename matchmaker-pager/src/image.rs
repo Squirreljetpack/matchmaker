@@ -58,8 +58,8 @@ pub fn handle_image(
 /// Show `path` in the interactive pager, starting in image focus.
 ///
 /// Returns `false` when nothing can be shown: the path is not a file, this build
-/// has no decoder for it, or images are switched off in the configuration. No
-/// output is produced either way; the caller decides the exit status.
+/// has no decoder for it, images are switched off in the configuration, or no
+/// interactive TTY sink is available.
 #[cfg(feature = "minus")]
 pub(crate) fn show_image(
     path: &Path,
@@ -67,21 +67,33 @@ pub(crate) fn show_image(
     protocol: ImageProtocol,
     cfg: &PagerConfig,
 ) -> bool {
+    try_show_image(path, options, protocol, cfg) == Ok(true)
+}
+
+/// Like [`show_image`], distinguishing an unusable file/protocol (`Err(())`,
+/// caller may fall through to text) from a failed interactive TTY (`Ok(false)`).
+#[cfg(feature = "minus")]
+pub(crate) fn try_show_image(
+    path: &Path,
+    options: &[String],
+    protocol: ImageProtocol,
+    cfg: &PagerConfig,
+) -> Result<bool, ()> {
     use matchmaker::config::PartialImageOptions;
     use matchmaker::preview::image::PreviewImage;
 
-    if !path.is_file() {
-        return false;
+    if !path.is_file() || protocol == ImageProtocol::None {
+        return Err(());
     }
     let Ok(image) = PreviewImage::decode_path(path, PartialImageOptions::default(), 0) else {
-        return false;
+        return Err(());
     };
-    if protocol == ImageProtocol::None {
-        return false;
-    }
 
-    minus_image(cli_image((*image.data).clone(), options), protocol, cfg);
-    true
+    Ok(minus_image(
+        cli_image((*image.data).clone(), options),
+        protocol,
+        cfg,
+    ))
 }
 
 /// The `minus` graphics backend equivalent to the configured protocol.
@@ -118,19 +130,20 @@ pub fn resolve_minus_protocol(protocol: ImageProtocol) -> Option<minus::ImagePro
 /// Show a single image fullscreen in `minus`, focused so the image keys act on
 /// it immediately: a basic image viewer.
 ///
-/// Nothing is drawn for [`ImageProtocol::None`].
+/// Returns `false` for [`ImageProtocol::None`] or when no interactive TTY sink
+/// is available.
 #[cfg(feature = "minus")]
-pub fn minus_image(image: minus::Image, protocol: ImageProtocol, cfg: &PagerConfig) {
+pub fn minus_image(image: minus::Image, protocol: ImageProtocol, cfg: &PagerConfig) -> bool {
     use minus::LineNumbers;
 
     let Some(protocol) = resolve_minus_protocol(protocol) else {
-        return;
+        return false;
     };
 
     let pager = minus::Pager::new();
     crate::core::configure_pager_with(&pager, cfg, true, crate::core::default_copy_fn());
     if !crate::core::configure_tty_sink(&pager) {
-        return;
+        return false;
     }
     let _ = pager.set_image_protocol(protocol);
     // The page holds one image and nothing else: line numbers only shift it,
@@ -140,7 +153,7 @@ pub fn minus_image(image: minus::Image, protocol: ImageProtocol, cfg: &PagerConf
     let _ = pager.set_text(" ");
     let _ = pager.replace_with_image(0..1, image);
     let _ = pager.set_image_focus(true);
-    let _ = minus::dynamic_paging(pager);
+    minus::dynamic_paging(pager).is_ok()
 }
 
 /// The `minus` image for `data` with the `<MM_IMAGE>` header `options`

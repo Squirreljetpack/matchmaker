@@ -35,23 +35,24 @@ cat Cargo.toml | mm pager
 
 When given paths, `mm pager` dispatches each path in order (and exits `1` if any path failed):
 
-1. **Directory**: renders a built-in two-level tree, or runs `display_directory` from `pager.toml` when set (`PG_DIRECTORY=false` disables this and exits `1` without output).
-2. **Image**: shows fullscreen in `minus` on a TTY, or prints an `<MM_IMAGE>` header when piped (unless disabled by `PG_IMAGE=false`, `PG_MARKDOWN=true`, `+OFFSET`, or text hints).
-3. **Markdown** (`.md` / `.markdown`, or `PG_MARKDOWN=true`): renders through `[markdown]` in `pager.toml` with async inline images on a TTY or ANSI on piped stdout.
+1. **Directory**: renders a built-in two-level tree, or runs `display_directory` from `pager.toml` when set.
+2. **Image**: shows fullscreen in `minus` when interactive (on a TTY or with `PG_INTERACTIVE=true`), or prints an `<MM_IMAGE>` header when piped.
+3. **Markdown** (`.md` / `.markdown`, or `PG_MARKDOWN=true`): renders through `[markdown]` in `pager.toml` with async inline images when interactive or ANSI on non-interactive stdout.
 4. **Text / Stream**: pipes through `bat` when installed and configured, falling back to plain text.
 
 ### Environment variables
 
-| Variable         | Effect                                                                            |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `PG_RAW=true`    | Skip `bat`, markdown, and image dispatch; pass the raw stream through             |
-| `PG_FLAGS`       | Comma-separated `bat` flags replacing `bat_opts` (`,,` escapes a literal comma)   |
-| `PG_LANG`        | `bat` language override: `-l <value>`                                             |
-| `PG_FILENAME`    | `bat` file name hint: `--file-name <value>` (for language detection on stdin)     |
-| `PG_IMAGE=false` | Disable image dispatch                                                            |
-| `PG_DIRECTORY`   | `false` disables directory dispatch: exits `1` without output                     |
-| `PG_MARKDOWN`    | `true` forces markdown rendering (including for piped stdin); `false` disables it |
-| `HIGHLIGHT_LINE` | 1-based line number passed as `bat --highlight-line <value>`                      |
+| Variable         | Effect                                                                                   |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `PG_RAW=true`    | Skip `bat`, markdown, and image dispatch; pass the raw stream through                    |
+| `PG_FLAGS`       | Comma-separated `bat` flags replacing `bat_opts` (`,,` escapes a literal comma)          |
+| `PG_LANG`        | `bat` language override: `-l <value>`                                                    |
+| `PG_FILENAME`    | `bat` file name hint: `--file-name <value>` (for language detection on stdin)            |
+| `PG_IMAGE=false` | Disable image dispatch                                                                   |
+| `PG_DIRECTORY`   | `false` disables directory dispatch: exits `1` without output                            |
+| `PG_MARKDOWN`    | `true` forces markdown rendering (including for piped stdin); `false` disables it        |
+| `PG_INTERACTIVE` | `true` forces interactive paging via `/dev/tty` (or stderr); `false` always dumps stdout |
+| `HIGHLIGHT_LINE` | 1-based line number passed as `bat --highlight-line <value>`                             |
 
 For piped stdin, `bat` is skipped unless `PG_LANG` or `PG_FILENAME` names the content, or `PG_FLAGS` is set alongside `PG_RAW=false`.
 
@@ -66,19 +67,19 @@ pages an arbitrary template instead of the current preview command.
 
 Pager settings and markdown styling live in `pager.toml` in matchmaker's configuration directory (next to `config.toml`; `~/.config/matchmaker/pager.toml` on Linux).
 
-| Key                       | Type              | Default                                 | Description                                                                                                            |
-| ------------------------- | ----------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `bat_opts`                | list of strings   | `["--color=always", "--style=changes"]` | Arguments passed to `bat` in `mm pager`; `[]` disables `bat`                                                           |
-| `line_numbers`            | bool              | `false`                                 | Show line numbers                                                                                                      |
-| `follow`                  | bool              | `false`                                 | Stick to the newest output                                                                                             |
-| `prompt`                  | string (optional) | `"alt-h for help, q to quit"`           | Footer prompt text (`""` hides it)                                                                                     |
-| `horizontal_scroll`       | bool              | `true`                                  | Start with line wrapping off                                                                                           |
-| `mouse_horizontal_scroll` | bool              | `false`                                 | Enable horizontal mouse wheel scrolling                                                                                |
-| `smart_case`              | bool              | `true`                                  | Case-sensitive search unless the query has uppercase                                                                   |
-| `smart_changes`           | bool              | `false`                                 | Append `--style=+changes` or `--style=-changes` based on git status                                                    |
-| `copy_on_select`          | bool              | `false`                                 | Copy the mouse selection on release                                                                                    |
-| `display_directory`       | list of strings   | unset                                   | Command argv run for directory paths (directory path appended); unset renders a built-in two-level tree; `[]` disables |
-| `image_protocol`          | string            | `"auto"`                                | Graphics protocol for standalone `mm pager` / `mm image` (`auto`, `halfblocks`, `sixel`, `kitty`, `iterm2`, `none`)    |
+| Key                       | Type              | Default                                 | Description                                                                                                         |
+| ------------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `bat_opts`                | list of strings   | `["--color=always", "--style=changes"]` | Arguments passed to `bat` in `mm pager`; `[]` disables `bat`                                                        |
+| `line_numbers`            | bool              | `false`                                 | Show line numbers                                                                                                   |
+| `follow`                  | bool              | `false`                                 | Stick to the newest output                                                                                          |
+| `prompt`                  | string (optional) | `"alt-h for help, q to quit"`           | Footer prompt text (`""` hides it)                                                                                  |
+| `wrap`                    | bool              | `false`                                 | Enable line wrapping                                                                                                |
+| `mouse_horizontal_scroll` | bool              | `false`                                 | Enable horizontal mouse wheel scrolling                                                                             |
+| `smart_case`              | bool              | `true`                                  | Case-sensitive search unless the query has uppercase                                                                |
+| `smart_changes`           | bool              | `false`                                 | Append `--style=+changes` or `--style=-changes` based on git status                                                 |
+| `copy_on_select`          | bool              | `false`                                 | Copy the mouse selection on release                                                                                 |
+| `display_directory`       | list of strings   | unset                                   | Command argv run for directory paths (directory path appended); `[]` disables                                       |
+| `image_protocol`          | string            | `"auto"`                                | Graphics protocol for standalone `mm pager` / `mm image` (`auto`, `halfblocks`, `sixel`, `kitty`, `iterm2`, `none`) |
 
 ### `[markdown]` section
 

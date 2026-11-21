@@ -128,14 +128,15 @@ fn convert_style(setting: StyleSetting) -> MdStyle {
 
 /// Page rendered markdown text fullscreen; uses `minus` when available and
 /// asynchronously decodes image ranges to replace in the pager, or falls back
-/// to the external pager otherwise.
+/// to the external pager otherwise. Returns `false` when `minus` failed to
+/// attach to a TTY.
 pub fn page_markdown(
     ansi: &str,
     images: Vec<matchmaker_markdown::RenderedImage>,
     base_dir: Option<&Path>,
     protocol: matchmaker::config::ImageProtocol,
     cfg: &crate::config::PagerConfig,
-) {
+) -> bool {
     #[cfg(not(feature = "minus"))]
     let _ = (images, base_dir, protocol, cfg);
     if minus_available() {
@@ -143,6 +144,7 @@ pub fn page_markdown(
         return minus_markdown(ansi, images, base_dir, protocol, cfg);
     }
     external_text(ansi);
+    true
 }
 
 /// Page rendered markdown in `minus` while asynchronously loading and sending
@@ -158,7 +160,7 @@ fn minus_markdown(
     base_dir: Option<&Path>,
     protocol: matchmaker::config::ImageProtocol,
     cfg: &crate::config::PagerConfig,
-) {
+) -> bool {
     #[cfg(feature = "image")]
     let minus_protocol = if images.is_empty() {
         None
@@ -175,7 +177,7 @@ fn minus_markdown(
     let pager = Pager::new();
     configure_pager(&pager, cfg);
     if !configure_tty_sink(&pager) {
-        return;
+        return false;
     }
     #[cfg(feature = "image")]
     if let Some(proto) = minus_protocol {
@@ -188,10 +190,11 @@ fn minus_markdown(
     #[cfg(not(feature = "image"))]
     let _ = (&mut images, base_dir, protocol);
 
-    let _ = minus::dynamic_paging(pager);
+    let ok = minus::dynamic_paging(pager).is_ok();
 
     #[cfg(feature = "image")]
     cancel.store(true, Ordering::Relaxed);
+    ok
 }
 
 #[cfg(all(feature = "minus", feature = "image"))]

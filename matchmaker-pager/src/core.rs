@@ -41,7 +41,7 @@ pub(crate) fn default_copy_fn() -> CopyFn {
     Arc::new(|_: &str| {})
 }
 
-/// Common pager configuration: line numbers, follow mode, horizontal scroll,
+/// Common pager configuration: line numbers, follow mode, line wrap,
 /// smart case, prompt, and the no-op `PostPagerExit` id-1 hook that keeps `q`
 /// from exiting the whole process (it is pre-populated by minus with a
 /// callback that exits the app; the former `set_exit_strategy(PagerQuit)` is
@@ -70,7 +70,7 @@ pub fn configure_pager_with(
     if cfg.follow {
         let _ = pager.follow_output(true);
     }
-    if cfg.horizontal_scroll {
+    if !cfg.wrap {
         let _ = pager.horizontal_scroll(true);
     }
     let prompt = cfg
@@ -147,26 +147,34 @@ pub fn build_input_register(
     input_register
 }
 
-/// Whether the interactive `minus` pager can run: stdout is a terminal, or the
-/// controlling tty (`/dev/tty`) is available as an output sink. Always `false`
-/// without the `minus` feature.
+/// Whether the interactive `minus` pager can run: stdout is a terminal, the
+/// controlling tty (`/dev/tty`) is available as an output sink, or stderr is a
+/// terminal. Always `false` without the `minus` feature.
 pub fn minus_available() -> bool {
-    cfg!(feature = "minus") && (atty::is(atty::Stream::Stdout) || TTY_HANDLE.is_some())
+    cfg!(feature = "minus")
+        && (atty::is(atty::Stream::Stdout)
+            || TTY_HANDLE.is_some()
+            || atty::is(atty::Stream::Stderr))
 }
 
-/// Point the pager at the controlling tty when stdout is redirected;
-/// otherwise keep minus's default stdout sink, which the caller verified is a
-/// terminal. Returns `false` only when a tty sink was needed but could not be
-/// set up.
+/// Point the pager at the controlling tty (or stderr if `/dev/tty` is
+/// unavailable) when stdout is redirected; otherwise keep minus's default
+/// stdout sink, which the caller verified is a terminal. Returns `false` only
+/// when a tty sink was needed but could not be set up.
 #[cfg(feature = "minus")]
 pub fn configure_tty_sink(pager: &Pager) -> bool {
     if atty::is(atty::Stream::Stdout) {
         return true;
     }
-    let Some(tty) = TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok()) else {
-        return false;
-    };
-    pager.set_output_sink(tty).is_ok()
+    if let Some(tty) = TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok())
+        && pager.set_output_sink(tty).is_ok()
+    {
+        return true;
+    }
+    if atty::is(atty::Stream::Stderr) && pager.set_output_sink(std::io::stderr()).is_ok() {
+        return true;
+    }
+    false
 }
 
 /// Stream `stdout` into an interactive `minus` pager, killing the child when
@@ -300,6 +308,11 @@ pub struct PagerOpts {
     /// Line window for the no-bat non-terminal fallback: `(start, end)` where
     /// both are 1-based and `end = None` means read to EOF.
     pub fallback_range: Option<(usize, Option<usize>)>,
+    /// Override interactive vs stdout-dump mode (`PG_INTERACTIVE`): `Some(true)`
+    /// forces interactive paging on `/dev/tty` (or stderr) and fails if
+    /// unavailable, `Some(false)` always dumps to stdout, and `None` probes
+    /// whether stdout is a terminal.
+    pub interactive: Option<bool>,
 }
 
 /// Page a spawned child's stdout, killing the child if the user quits early.
@@ -374,6 +387,14 @@ fn page_inner(
     #[cfg(not(feature = "minus"))]
     let _ = cfg;
 
+    let force_interactive = force_tty || opts.interactive == Some(true);
+    let interactive = if force_tty {
+        true
+    } else {
+        opts.interactive
+            .unwrap_or_else(|| atty::is(atty::Stream::Stdout))
+    };
+
     let (bat_child, mut feed) = match input {
         Ok(reader) => {
             let mut buf = BufReader::new(reader);
@@ -395,7 +416,7 @@ fn page_inner(
             window_unless_bat(
                 pipe_through_bat(raw, None, bat),
                 opts.fallback_range,
-                force_tty,
+                interactive,
             )
         }
         Err(path) => {
@@ -403,7 +424,7 @@ fn page_inner(
             window_unless_bat(
                 pipe_through_bat(raw, Some(&path), bat),
                 opts.fallback_range,
-                force_tty,
+                interactive,
             )
         }
     };
@@ -412,12 +433,23 @@ fn page_inner(
     let bat_child = Arc::new(Mutex::new(bat_child));
 
     #[cfg(feature = "minus")]
-    if force_tty || atty::is(atty::Stream::Stdout) {
-        return page_tty(feed, &cmd_child, &bat_child, force_tty, cfg, opts);
+    if interactive {
+        return page_tty(feed, &cmd_child, &bat_child, force_interactive, cfg, opts);
     }
 
-    // stdout is not a terminal (or there is no interactive pager): stream
-    // straight through (bat-colored when bat ran).
+    if force_interactive {
+        log::error!("pager: interactive mode requested without the minus feature");
+        let _ = child_status(&cmd_child, &bat_child);
+        if opts.interactive == Some(true) {
+            return Err(io::Error::other(
+                "PG_INTERACTIVE=true requires the minus feature",
+            ));
+        }
+        return Ok(false);
+    }
+
+    // stdout is not a terminal (or PG_INTERACTIVE=false): stream straight
+    // through (bat-colored when bat ran).
     let mut stdout = io::stdout().lock();
     io::copy(&mut feed, &mut stdout)?;
     stdout.flush()?;
@@ -477,30 +509,27 @@ fn pipe_through_bat(
 fn window_unless_bat(
     (child, source): (Option<Child>, Box<dyn Read + Send>),
     range: Option<(usize, Option<usize>)>,
-    force_tty: bool,
+    interactive: bool,
 ) -> (Option<Child>, Box<dyn Read + Send>) {
     if child.is_some() {
         return (child, source);
     }
-    (child, apply_fallback_window(source, range, force_tty))
+    (child, apply_fallback_window(source, range, interactive))
 }
 
-/// Wrap `raw` in a [`LineWindowReader`] when `range` is set and stdout is not a
-/// TTY. Otherwise returns `raw` unchanged.
+/// Wrap `raw` in a [`LineWindowReader`] when `range` is set and output is
+/// non-interactive. Otherwise returns `raw` unchanged.
 fn apply_fallback_window(
     raw: Box<dyn Read + Send>,
     range: Option<(usize, Option<usize>)>,
-    force_tty: bool,
+    interactive: bool,
 ) -> Box<dyn Read + Send> {
     #[cfg(feature = "bat")]
-    if !force_tty
-        && !atty::is(atty::Stream::Stdout)
-        && let Some((start, end)) = range
-    {
+    if !interactive && let Some((start, end)) = range {
         return Box::new(LineWindowReader::new(BufReader::new(raw), start, end));
     }
     #[cfg(not(feature = "bat"))]
-    let _ = (range, force_tty);
+    let _ = (range, interactive);
     raw
 }
 
@@ -552,9 +581,10 @@ fn kill_child(slot: &Mutex<Option<Child>>) {
     }
 }
 
-/// Interactive minus. With `force_tty` the output sink is `/dev/tty`; otherwise
-/// minus keeps its default stdout sink, which the caller verified is a
-/// terminal. Streams feed incrementally.
+/// Interactive minus. With `force_tty` the output sink is `/dev/tty` (or
+/// `stderr` when `/dev/tty` is unavailable); otherwise minus keeps its default
+/// stdout sink, which the caller verified is a terminal. Streams feed
+/// incrementally.
 ///
 /// `follow` auto-scrolls to the bottom as content arrives. `scroll_to` jumps to
 /// that 0-indexed line once the pager holds enough content for the line to sit
@@ -574,19 +604,19 @@ fn page_tty(
     if opts.follow {
         let _ = pager.follow_output(true);
     }
-    if force_tty {
-        let tty = TTY_HANDLE.as_ref().and_then(|f| f.try_clone().ok());
-        let Some(tty) = tty else {
-            // No /dev/tty: don't run minus; drain and report failure.
-            log::error!("pager: tty requested but /dev/tty is unavailable; dropping output");
-            io::copy(&mut source, &mut io::sink())?;
-            return Ok(false);
-        };
-        if let Err(e) = pager.set_output_sink(tty) {
-            log::error!("pager: failed setting minus output sink: {e}");
-            io::copy(&mut source, &mut io::sink())?;
-            return Ok(false);
+    if force_tty && !configure_tty_sink(&pager) {
+        // No /dev/tty or terminal stderr: don't run minus; drain, reap children,
+        // and report failure.
+        log::error!("pager: tty requested but no interactive sink is available; dropping output");
+        io::copy(&mut source, &mut io::sink())?;
+        let _ = child_status(cmd_child, bat_child);
+        if opts.interactive == Some(true) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "PG_INTERACTIVE=true: no interactive TTY is available",
+            ));
         }
+        return Ok(false);
     }
     install_exit_hooks(&pager, cmd_child, bat_child, opts.stop);
 
@@ -598,9 +628,7 @@ fn page_tty(
     }
 
     let pager_for_thread = pager.clone();
-    let pager_thread = thread::spawn(move || {
-        let _ = minus::dynamic_paging(pager_for_thread);
-    });
+    let pager_thread = thread::spawn(move || minus::dynamic_paging(pager_for_thread));
 
     let mut feed = BufReader::new(source);
     let mut line = String::new();
@@ -624,12 +652,19 @@ fn page_tty(
     // deferred request above is still pending: end_data settles it, clamped to
     // the last page.
     let _ = pager.end_data();
-    let _ = pager_thread.join();
+    let paged_ok = pager_thread.join().is_ok_and(|res| res.is_ok());
+
+    let children_ok = child_status(cmd_child, bat_child);
+    if !paged_ok && opts.interactive == Some(true) {
+        return Err(io::Error::other(
+            "PG_INTERACTIVE=true: interactive pager failed",
+        ));
+    }
 
     // The hook killed the children when the pager exited early; otherwise they
     // exited as the pipe closed. Reap them and report the command's exit
     // status.
-    Ok(child_status(cmd_child, bat_child))
+    Ok(paged_ok && children_ok)
 }
 
 /// Kill the command/bat children and cancel a tailer when the pager exits.
@@ -745,6 +780,6 @@ mod tests {
         let unlocked_help = unlocked.help_text().screen;
         assert!(unlocked_help.contains("focus image"));
         assert!(!locked_help.contains("focus image"));
-        assert!(locked_help.contains("zoom in image"));
+        assert!(locked_help.contains("clear selection"));
     }
 }

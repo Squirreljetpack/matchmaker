@@ -14,11 +14,11 @@ use std::{
     process::exit,
 };
 
-#[cfg(feature = "tail")]
-use std::sync::{Arc, atomic::AtomicBool};
+use std::env;
 #[cfg(any(feature = "image", feature = "markdown"))]
 use std::io::Write;
-use std::env;
+#[cfg(feature = "tail")]
+use std::sync::{Arc, atomic::AtomicBool};
 
 use crate::{config::pager_cfg, core::PagerOpts};
 
@@ -150,7 +150,7 @@ fn dispatch_path(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> 
         return crate::directory::display_directory(path, cfg.display_directory.as_deref());
     }
     #[cfg(feature = "image")]
-    if let Some(code) = image_dispatch(path, args, cfg) {
+    if let Some(code) = image_dispatch(path, cfg) {
         return code;
     }
     #[cfg(feature = "markdown")]
@@ -160,31 +160,39 @@ fn dispatch_path(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> 
     text_dispatch(Some(path), args)
 }
 
-/// Show `path` as an image when it looks like one and nothing asked for text.
+/// Show `path` as an image when it looks like one and rendering was not
+/// redirected elsewhere: `PG_IMAGE=false`, `PG_MARKDOWN=true`, or `PG_RAW=true`.
 /// Returns the exit code when the path was handled, `None` to fall through.
 #[cfg(feature = "image")]
-fn image_dispatch(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> Option<i32> {
-    if args.offset.is_some()
-        || wants_text_env()
-        || env_var("PG_IMAGE").as_deref() == Some("false")
+fn image_dispatch(path: &Path, cfg: &crate::config::PagerConfig) -> Option<i32> {
+    if env_var("PG_IMAGE").as_deref() == Some("false")
         || env_var("PG_MARKDOWN").as_deref() == Some("true")
+        || wants_raw_stream()
     {
         return None;
     }
     matchmaker::preview::image::PreviewFormat::from_path(path)?;
 
-    if atty::is(atty::Stream::Stdout) {
+    if is_interactive() {
+        if let Some(code) = check_forced_tty(interactive_env()) {
+            return Some(code);
+        }
         // A decode failure falls through to the text pipeline.
         #[cfg(feature = "minus")]
-        if crate::image::show_image(path, &[], cfg.image_protocol, cfg) {
-            return Some(0);
+        match crate::image::try_show_image(path, &[], cfg.image_protocol, cfg) {
+            Ok(true) => return Some(0),
+            Ok(false) => {
+                eprintln!("mm pager: failed to open interactive pager on TTY");
+                return Some(1);
+            }
+            Err(()) => {}
         }
         #[cfg(not(feature = "minus"))]
         let _ = cfg;
         None
     } else {
-        // Captured output (a matchmaker preview): emit the header the preview
-        // parser understands instead of drawing anything.
+        // Captured output (a matchmaker preview) or PG_INTERACTIVE=false: emit
+        // the header the preview parser understands instead of drawing anything.
         let header = matchmaker::preview::image::path_header(path, None)?;
         let mut stdout = std::io::stdout();
         let _ = write!(stdout, "{header}");
@@ -196,7 +204,7 @@ fn image_dispatch(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) ->
 /// Whether `path` should be rendered as markdown.
 #[cfg(feature = "markdown")]
 fn markdown_candidate(path: &Path, args: &Args) -> bool {
-    if args.offset.is_some() || wants_text_env() {
+    if args.offset.is_some() || wants_raw_stream() || wants_text_env() {
         return false;
     }
     match env_var("PG_MARKDOWN").as_deref() {
@@ -228,34 +236,43 @@ fn markdown_path(path: &Path) -> i32 {
             return 1;
         }
     };
-    page_markdown_text(&content, path.parent());
-    0
+    page_markdown_text(&content, path.parent())
 }
 
 /// Render markdown and page it on a terminal, or print the rendered ANSI when
-/// stdout is redirected.
+/// non-interactive.
 #[cfg(feature = "markdown")]
-fn page_markdown_text(markdown: &str, base_dir: Option<&Path>) {
+fn page_markdown_text(markdown: &str, base_dir: Option<&Path>) -> i32 {
     let cfg = pager_cfg();
-    let doc = cfg.markdown.render(markdown, markdown_width());
-    if atty::is(atty::Stream::Stdout) {
+    let interactive = is_interactive();
+    let doc = cfg.markdown.render(markdown, markdown_width(interactive));
+    if interactive {
+        if let Some(code) = check_forced_tty(interactive_env()) {
+            return code;
+        }
         #[cfg(feature = "image")]
         let protocol = cfg.image_protocol;
         #[cfg(not(feature = "image"))]
         let protocol = matchmaker::config::ImageProtocol::Auto;
-        crate::markdown::page_markdown(&doc.ansi, doc.images, base_dir, protocol, cfg);
+        if crate::markdown::page_markdown(&doc.ansi, doc.images, base_dir, protocol, cfg) {
+            0
+        } else {
+            eprintln!("mm pager: failed to open interactive pager on TTY");
+            1
+        }
     } else {
         let mut stdout = std::io::stdout();
         let _ = stdout.write_all(doc.ansi.as_bytes());
         let _ = stdout.flush();
+        0
     }
 }
 
-/// Terminal width on a terminal; `COLUMNS` when stdout is redirected (set by
+/// Terminal width when interactive; `COLUMNS` when non-interactive (set by
 /// matchmaker for preview panes), otherwise the renderer's default.
 #[cfg(feature = "markdown")]
-fn markdown_width() -> Option<usize> {
-    if atty::is(atty::Stream::Stdout) {
+fn markdown_width(interactive: bool) -> Option<usize> {
+    if interactive {
         Some(crossterm::terminal::size().map_or(80, |(width, _)| width as usize))
     } else {
         env_var("COLUMNS")
@@ -305,12 +322,14 @@ fn text_dispatch(path: Option<&Path>, args: &Args) -> i32 {
         add_bat_args(&mut bat, [style.to_string()]);
     }
 
+    let interactive = interactive_env();
+    let is_tty = interactive.unwrap_or_else(|| atty::is(atty::Stream::Stdout));
+
     if follow {
-        return follow_mode(path, follow_tail, stdin_bat, bat, cfg);
+        return follow_mode(path, follow_tail, stdin_bat, bat, cfg, interactive);
     }
 
     // Non-follow: bat line-range / highlight args and the pager scroll.
-    let is_tty = atty::is(atty::Stream::Stdout);
     let (scroll_to, fallback_range) = match target_line {
         Some(line) if is_tty => {
             // The pager always receives the whole document; +N only controls
@@ -357,6 +376,7 @@ fn text_dispatch(path: Option<&Path>, args: &Args) -> i32 {
     let opts = PagerOpts {
         scroll_to,
         fallback_range,
+        interactive,
         ..Default::default()
     };
     match path {
@@ -370,8 +390,10 @@ fn text_dispatch(path: Option<&Path>, args: &Args) -> i32 {
                     eprintln!("mm pager: cannot read stdin: {e}");
                     return 1;
                 }
-                page_markdown_text(&markdown, None);
-                return 0;
+                return page_markdown_text(&markdown, None);
+            }
+            if let Some(code) = check_forced_tty(interactive) {
+                return code;
             }
             match crate::core::page_reader(std::io::stdin(), false, cfg, stdin_bat, opts) {
                 Ok(_) => 0,
@@ -381,14 +403,19 @@ fn text_dispatch(path: Option<&Path>, args: &Args) -> i32 {
                 }
             }
         }
-        Some(path) => match crate::core::page_file(path, cfg, bat, opts) {
-            Ok(true) => 0,
-            Ok(false) => 1,
-            Err(e) => {
-                eprintln!("mm pager: cannot open {}: {e}", path.display());
-                1
+        Some(path) => {
+            if let Some(code) = check_forced_tty(interactive) {
+                return code;
             }
-        },
+            match crate::core::page_file(path, cfg, bat, opts) {
+                Ok(true) => 0,
+                Ok(false) => 1,
+                Err(e) => {
+                    eprintln!("mm pager: cannot open {}: {e}", path.display());
+                    1
+                }
+            }
+        }
     }
 }
 
@@ -411,9 +438,14 @@ fn follow_mode(
     stdin_bat: Option<Vec<String>>,
     bat: Option<Vec<String>>,
     cfg: &crate::config::PagerConfig,
+    interactive: Option<bool>,
 ) -> i32 {
+    if let Some(code) = check_forced_tty(interactive) {
+        return code;
+    }
     let opts = PagerOpts {
         follow: true,
+        interactive,
         ..Default::default()
     };
     let Some(path) = path else {
@@ -440,6 +472,7 @@ fn follow_mode(
         let opts = PagerOpts {
             follow: true,
             stop: Some(stop),
+            interactive,
             ..Default::default()
         };
         match crate::core::page_reader(tailer, false, cfg, bat, opts) {
@@ -524,17 +557,55 @@ fn add_bat_args(bat: &mut Option<Vec<String>>, extra: impl IntoIterator<Item = S
 }
 
 /// Env var value, ignoring unset and empty.
-#[cfg(any(feature = "image", feature = "markdown"))]
 fn env_var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-/// Whether the caller asked for text through the hints bat consumes
-/// (`HIGHLIGHT_LINE`, `PG_RAW=true`, `PG_LANG`, `PG_FLAGS`).
+fn parse_interactive(value: Option<&str>) -> Option<bool> {
+    match value {
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        _ => None,
+    }
+}
+
+/// `PG_INTERACTIVE` override: `Some(true)` forces interactive paging via
+/// `/dev/tty` (or stderr), `Some(false)` forces dumping to stdout, and `None`
+/// probes whether stdout is a terminal.
+fn interactive_env() -> Option<bool> {
+    parse_interactive(env_var("PG_INTERACTIVE").as_deref())
+}
+
+fn is_interactive() -> bool {
+    interactive_env().unwrap_or_else(|| atty::is(atty::Stream::Stdout))
+}
+
+fn check_forced_tty(interactive: Option<bool>) -> Option<i32> {
+    if interactive == Some(true) && !crate::core::minus_available() {
+        let msg = if cfg!(feature = "minus") {
+            "mm pager: PG_INTERACTIVE=true requested, but no TTY is available"
+        } else {
+            "mm pager: PG_INTERACTIVE=true requires the minus feature"
+        };
+        log::error!("{msg}");
+        eprintln!("{msg}");
+        return Some(1);
+    }
+    None
+}
+
+/// `PG_RAW=true`: page the bytes as they are, without rendering.
 #[cfg(any(feature = "image", feature = "markdown"))]
+fn wants_raw_stream() -> bool {
+    env_var("PG_RAW").as_deref() == Some("true")
+}
+
+/// Whether the caller asked for text through the hints bat consumes
+/// (`HIGHLIGHT_LINE`, `PG_LANG`, `PG_FLAGS`). Markdown renders as plain text so
+/// a line-addressed request keeps its target.
+#[cfg(feature = "markdown")]
 fn wants_text_env() -> bool {
     env_var("HIGHLIGHT_LINE").is_some_and(|line| line.chars().all(|c| c.is_ascii_digit()))
-        || env_var("PG_RAW").as_deref() == Some("true")
         || env_var("PG_LANG").is_some()
         || env_var("PG_FLAGS").is_some()
 }
@@ -594,5 +665,13 @@ mod tests {
         assert_eq!(parse_offset("+50p", None), Ok((false, None, None)));
         assert!(parse_offset("+x", None).is_err());
         assert!(parse_offset("+xp", None).is_err());
+    }
+
+    #[test]
+    fn parse_interactive_honors_explicit_booleans() {
+        assert_eq!(parse_interactive(Some("true")), Some(true));
+        assert_eq!(parse_interactive(Some("false")), Some(false));
+        assert_eq!(parse_interactive(Some("")), None);
+        assert_eq!(parse_interactive(None), None);
     }
 }

@@ -11,31 +11,26 @@ mm -o macos/services
 ```
 
 Requirements: macOS Tahoe for `prefpanes`, plus the built-in `defaults`,
-`plutil`, `sips`, `mdfind`, `osascript`, and `open` tools. The folder includes
-an arm64 `render_symbol` helper; rebuild it from `render_symbol.swift` if you
-need another architecture. `services` needs `launchctl`; set `$EDITOR` for
-editing plists.
+`plutil`, `sips`, `mdfind`, `osascript`, and `open`; the folder includes an
+arm64 `render_symbol` helper, rebuilt from `render_symbol.swift` for another
+architecture. `services` needs `launchctl`, and `$EDITOR` edits plists.
 
 ## Presets
 
 ### `prefpanes`
 
-Browse and open System Settings panes and installed third-party preference
-panes.
+Browse and open System Settings panes and installed third-party preference panes.
 
-Rows come from the bundled `extensions.csv` and from `.prefPane` bundles found
-in `/Library/PreferencePanes` and `~/Library/PreferencePanes`. Each row is a
-pane or a pane section. The preview resolves the pane's bundle, renders its icon
-into `/tmp/mm_pref_*.png` (reusing the cached image on later runs), and shows
-the open target.
+Rows come from the bundled `extensions.csv` and from `.prefPane` bundles in
+`/Library/PreferencePanes` and `~/Library/PreferencePanes`; each row is a pane
+or a pane section. The preview resolves the pane's bundle, renders its icon into
+`/tmp/mm_pref_*.png` (reusing the cached image), and shows the open target.
 
-`<enter>` opens the selected pane in System Settings; third-party bundles are
-opened directly. `@record` (`ctrl-r`) asks the running System Settings app for
-the current pane and its anchors and merges them into `extensions.csv`, so open
-the pane you want to record first. `@show` copies the current pane id and
-displays its anchors. `alt-s` shows the bundle, icon UTI, and symbol name used
-for icon rendering. The CSV is written in place; review it before committing
-changes if you keep it under version control.
+`<enter>` opens the pane in System Settings, or opens a third-party bundle
+directly. `@record` (`ctrl-r`) merges the current pane and its anchors into
+`extensions.csv`, so open the pane you want to record first; the file is written
+in place. `@show` copies the current pane id and displays its anchors, and
+`alt-s` shows the bundle, icon UTI, and symbol name used for rendering.
 
 ![macOS preference panes](./.README.assets/prefpanes.png)
 
@@ -43,17 +38,15 @@ changes if you keep it under version control.
 
 Inspect and control the services in your user's `launchctl` domain.
 
-The populating command is `launchctl list`; each row is one service. The main
-preview runs `launchctl print` on the resolved target, which is more useful than
-the short list. The secondary preview shows the target, plist path, and program
-path.
+`launchctl list` produces one row per service. The main preview runs
+`launchctl print` on the resolved target; the secondary one shows the target,
+plist path, and program path.
 
-`<enter>` prints the selected service's PID and exits, which makes it easy to
-pick a PID from a script. `@open` edits the service's plist with `$EDITOR`.
-`@load` (`ctrl-t`), `@unload` (`ctrl-u`), `@restart` (`alt-r`), `@kill`
-(`ctrl-k`), and `@pause` (`ctrl-p`) call the corresponding `launchctl`
-operations; each asks for confirmation. `@copy` copies the plist path and
-`@copy_all` copies the resolved launchctl target.
+`<enter>` prints the selected service's PID and exits, so a PID can be picked
+from a script. `@open` edits the plist with `$EDITOR`; `@load`, `@unload`,
+`@restart`, `@kill`, and `@pause` call the corresponding `launchctl` operations,
+each after confirmation. `@copy` copies the plist path and `@copy_all` the
+resolved target.
 
-`launchctl list` shows the current user's domain, not system daemons; use
-`sudo launchctl` outside this preset for system services.
+`launchctl list` covers the current user's domain, not system daemons; use
+`sudo launchctl` outside this preset for those.

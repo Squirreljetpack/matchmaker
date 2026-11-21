@@ -17,7 +17,8 @@ use std::{
 #[cfg(feature = "tail")]
 use std::sync::{Arc, atomic::AtomicBool};
 #[cfg(any(feature = "image", feature = "markdown"))]
-use std::{env, io::Write};
+use std::io::Write;
+use std::env;
 
 use crate::{config::pager_cfg, core::PagerOpts};
 
@@ -140,6 +141,12 @@ pub fn run(args: &[OsString]) -> ! {
 
 fn dispatch_path(path: &Path, args: &Args, cfg: &crate::config::PagerConfig) -> i32 {
     if path.is_dir() {
+        // A caller that probes `mm pager` with a directory (a preview script
+        // falling back to its own rules) turns directory dispatch off and reads
+        // the exit code, so refuse quietly.
+        if env_var("PG_DIRECTORY").as_deref() == Some("false") {
+            return 1;
+        }
         return crate::directory::display_directory(path, cfg.display_directory.as_deref());
     }
     #[cfg(feature = "image")]

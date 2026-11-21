@@ -19,13 +19,9 @@ Requirements: `sudo` and `xdg-open` for `@open`.
 - `apt`: `dpkg-query`, `apt-cache`, `dpkg`, and `apt-get`.
 - `dnf`: `rpm` and `dnf`.
 
-Shared binds across all package pickers: `<enter>` installs the selected
-package(s), `@rm` prompts before removing them, `@open` opens the package's
-homepage URL, and `@refresh` (`F5` / `alt-u`) syncs the package database. The
-binds live in `packages/base.toml`, which the unix presets load through
-`base = "base.toml"`; `packages/win.base.toml` is the same fragment with a
-PowerShell copy action, for package pickers whose backend is available on
-Windows.
+The pickers share `<enter>` to install the selection, `@rm` to remove it after
+confirmation, `@open` for the package homepage, and `@refresh` (`F5` / `alt-u`)
+to sync the package database.
 
 ## Presets
 
@@ -33,13 +29,13 @@ Windows.
 
 Browse and manage Arch Linux packages.
 
-Cycles across three tabs with `@reload` and `@reload_2`: explicitly installed
+`@reload`/`@reload_2` cycle between explicitly installed packages
 (`pacman -Qe`), all installed (`pacman -Q`), and all sync repository packages
 (`pacman -Sl`). Previews show `pacman -Qi`/`-Si` metadata, `pacman -Ql`/`-Fl`
-file lists, and reverse dependencies via `pactree -r`. `<enter>` installs via
-`paru`/`yay` if available or `sudo pacman -S --needed`, `@rm` runs
-`sudo pacman -Rns` after confirmation, and `ctrl-x` (`@clean`) prunes the
-package cache.
+file lists, and reverse dependencies via `pactree -r`. `<enter>` installs through
+`paru`/`yay` when available or `sudo pacman -S --needed`, `@rm` runs
+`sudo pacman -Rns` after confirmation, and `@clean` (`ctrl-x`) prunes the package
+cache.
 
 ### `apt`
 
@@ -47,8 +43,8 @@ Browse and manage Debian/Ubuntu packages.
 
 Cycles between installed packages (`dpkg-query`) and all known packages
 (`apt-cache pkgnames`). Previews show `apt-cache show`, `dpkg -L`, and
-`apt-cache rdepends --installed`. `<enter>` runs `sudo apt-get install`;
-`@rm` prompts before running `sudo apt-get remove`.
+`apt-cache rdepends --installed`. `<enter>` runs `sudo apt-get install`, and
+`@rm` prompts before `sudo apt-get remove`.
 
 ### `dnf`
 
@@ -56,5 +52,5 @@ Browse and manage Fedora/RHEL packages.
 
 Cycles between installed RPMs (`rpm -qa`) and available repository packages
 (`dnf list --available`). Previews show `rpm -qi`/`dnf info`, `rpm -ql`, and
-installed reverse dependencies via `dnf repoquery --whatrequires`. `<enter>`
-runs `sudo dnf install`; `@rm` prompts before running `sudo dnf remove`.
+installed reverse dependencies via `dnf repoquery --whatrequires`. `<enter>` runs
+`sudo dnf install`, and `@rm` prompts before `sudo dnf remove`.

@@ -26,15 +26,15 @@ Requirements: `python3`.
 
 Browse and resume Pi agent sessions.
 
-Sessions are read from `~/.pi/agent/sessions`. Each row is a session transcript
-(`*.jsonl`); the preview shows its first prompt, the model used, token totals,
-and the last response. The second preview tab breaks usage down with
-`session_stats.py`, and the third shows the raw JSONL.
+Sessions are read from `~/.pi/agent/sessions`, one `*.jsonl` transcript per row.
+The preview shows the session's first prompt, the model, token totals, and the
+last response; a second tab breaks usage down with `session_stats.py`, and a
+third shows the raw JSONL.
 
 `<enter>` starts `pi` in the session's working directory with `--session`, while
-`@return` (`alt-enter`) starts a forked session instead. `@show` exports the
-session to HTML under `/tmp/pi/html` and opens it. `@copy` copies the session
-id, and `@rm` deletes the session file without asking for confirmation.
+`@return` (`alt-enter`) forks it. `@show` exports the session to HTML under
+`/tmp/pi/html` and opens it, `@copy` copies the session id, and `@rm` deletes the
+session file without asking.
 
 ![Pi agent session picker](./.README.assets/session-picker.png)
 
@@ -44,11 +44,11 @@ id, and `@rm` deletes the session file without asking for confirmation.
 
 Pick an installed `llm` model.
 
-Runs `llm models --options` and splits the output into one row per model, with
-the provider, model id, aliases, default options, features, and attachments as
-columns; the last three are comma-separated lists declared by the plugin. The
-preview runs `llm models --options -m <model>`. Accepting a row prints the model
-name, so it can be used in a pipeline:
+`llm models --options` is split into one row per model, with the provider, model
+id, aliases, default options, features, and attachments as columns; the last
+three are comma-separated lists declared by the plugin. The preview runs the
+same command for the selected model. Accepting a row prints the model name, so
+it can be used in a pipeline:
 
 ```sh
 llm -m "$(mm -o ai/llm)" "Summarize this"
@@ -60,21 +60,18 @@ llm -m "$(mm -o ai/llm)" "Summarize this"
 
 Manage the Pi extensions listed in `~/.pi/agent/mm_extensions`.
 
-The file is a line-oriented list of JSON extension definitions. Lines starting
-with `#` are disabled; enabled lines have no prefix. When the file is missing
-or empty, the preset seeds it from the current global and project settings with
-`pi_extensions_reconcile.py`. The rows are therefore a desired-state list, not
-a live view of Pi: run `@reconcile` (`ctrl-r`) after changing extensions
+The file is a line-oriented list of JSON extension definitions: a line starting
+with `#` is disabled, an unprefixed line is enabled. When it is missing or
+empty, the preset seeds it from the current global and project settings with
+`pi_extensions_reconcile.py`, so the rows are a desired-state list rather than a
+live view of Pi; run `@reconcile` (`ctrl-r`) after changing extensions
 elsewhere.
 
-`@accept` toggles the selected extensions in the list and `@set global` /
-`@set local` apply the list to `~/.pi/agent/settings.json` or
-`.pi/settings.json` (with confirmation). `ctrl-n` installs a new extension from
-a URL and appends it; `@rm` removes it from the list and runs `pi uninstall`;
-`@prune` (`alt-p`) uninstalls extensions present in the global/project install
-folders but absent from the list. `@prune`, `@rm`, and the apply actions prompt
-before changing anything.
-
-`@open` edits the relevant `settings.json` with `$EDITOR`.
+`@accept` toggles the selected extensions, and `@set global`/`@set local` apply
+the list to `~/.pi/agent/settings.json` or `.pi/settings.json`. `ctrl-n`
+installs a new extension from a URL, `@rm` removes one from the list and runs
+`pi uninstall`, and `@prune` (`alt-p`) uninstalls extensions that are installed
+but missing from the list. `@prune`, `@rm`, and the apply actions confirm before
+changing anything.
 
 ![Pi extension manager](./.README.assets/extension-manager.png)

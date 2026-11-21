@@ -35,7 +35,7 @@ cat Cargo.toml | mm pager
 
 When given paths, `mm pager` dispatches each path in order (and exits `1` if any path failed):
 
-1. **Directory**: renders a built-in two-level tree, or runs `display_directory` from `pager.toml` when set.
+1. **Directory**: renders a built-in two-level tree, or runs `display_directory` from `pager.toml` when set (`PG_DIRECTORY=false` disables this and exits `1` without output).
 2. **Image**: shows fullscreen in `minus` on a TTY, or prints an `<MM_IMAGE>` header when piped (unless disabled by `PG_IMAGE=false`, `PG_MARKDOWN=true`, `+OFFSET`, or text hints).
 3. **Markdown** (`.md` / `.markdown`, or `PG_MARKDOWN=true`): renders through `[markdown]` in `pager.toml` with async inline images on a TTY or ANSI on piped stdout.
 4. **Text / Stream**: pipes through `bat` when installed and configured, falling back to plain text.
@@ -49,6 +49,7 @@ When given paths, `mm pager` dispatches each path in order (and exits `1` if any
 | `PG_LANG`        | `bat` language override: `-l <value>`                                             |
 | `PG_FILENAME`    | `bat` file name hint: `--file-name <value>` (for language detection on stdin)     |
 | `PG_IMAGE=false` | Disable image dispatch                                                            |
+| `PG_DIRECTORY`   | `false` disables directory dispatch: exits `1` without output                     |
 | `PG_MARKDOWN`    | `true` forces markdown rendering (including for piped stdin); `false` disables it |
 | `HIGHLIGHT_LINE` | 1-based line number passed as `bat --highlight-line <value>`                      |
 

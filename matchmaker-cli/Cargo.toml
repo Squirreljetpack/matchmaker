@@ -29,8 +29,8 @@ eula = false
 cli_boilerplate_automation = { workspace = true, features = ["serde", "bring"] }
 indexmap = { version = "2.14.0", features = ["serde"] }
 matchmaker-lib = { workspace = true, features = ["partial"] }
-matchmaker-mlua-bindings = { workspace = true, optional = true }
 matchmaker-markdown = { path = "../../matchmaker-markdown" }
+matchmaker-mlua-bindings = { workspace = true, optional = true }
 matchmaker-partial = { workspace = true }
 matchmaker-partial-macros = { workspace = true }
 
@@ -60,8 +60,6 @@ which = "8.0"
 [build-dependencies]
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"
-strum = { version = "0.28", features = ["strum_macros"] }
-thiserror = "2.0.19"
 
 [[bin]]
 name = "mm"

@@ -7,8 +7,7 @@ use std::io::BufReader;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::watch::{Receiver, Sender, channel};
 use tokio::task::JoinHandle;
 
@@ -233,8 +232,11 @@ impl Previewer {
                         .stdin(Stdio::null())
                         .stderr(Stdio::null());
 
-                    #[cfg(not(target_os = "windows"))]
-                    cmd_builder.detach();
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::process::CommandExt as _;
+                        cmd_builder.process_group(0);
+                    }
 
                     if !self.config.delay_clear {
                         self.lines.clear();
@@ -431,8 +433,14 @@ impl Previewer {
             self.prune_procs();
         }
 
-        let ret = self.cleanup_procs();
-        if ret.is_empty() { Ok(()) } else { Err(ret) }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.dispatch_kill();
+        self.prune_procs();
+        if self.procs.is_empty() {
+            Ok(())
+        } else {
+            Err(std::mem::take(&mut self.procs))
+        }
     }
 
     fn dispatch_kill(&mut self) {
@@ -448,33 +456,6 @@ impl Previewer {
         self.event_controller_tx = Some(event_controller_tx)
     }
 
-    fn cleanup_procs(mut self) -> Vec<Child> {
-        let total_timeout = Duration::from_secs(1);
-        let start = Instant::now();
-
-        self.procs.retain_mut(|child| {
-            loop {
-                match child.try_wait() {
-                    Ok(Some(_)) => return false,
-                    Ok(None) => {
-                        if start.elapsed() >= total_timeout {
-                            error!("Child failed to exit in time: {:?}", child);
-                            return true;
-                        } else {
-                            thread::sleep(Duration::from_millis(10));
-                        }
-                    }
-                    Err(e) => {
-                        error!("Error waiting on child: {e}");
-                        return true;
-                    }
-                }
-            }
-        });
-
-        self.procs
-    }
-
     fn prune_procs(&mut self) {
         self.procs.retain_mut(|child| match child.try_wait() {
             Ok(None) => {
@@ -487,6 +468,14 @@ impl Previewer {
                 true
             }
         });
+    }
+}
+
+impl Drop for Previewer {
+    fn drop(&mut self) {
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.dispatch_kill();
+        self.prune_procs();
     }
 }
 

@@ -365,17 +365,7 @@ pub struct MMState<'a, T: SSS, D> {
 
 impl<'a, T: SSS, D: 'static> MMState<'a, T, D> {
     pub fn previewer_area(&self) -> Option<Rect> {
-        self.preview_ui.as_ref().map(|ui| {
-            let mut ret = ui.area;
-            if let Some(o) = ui.current_dimension {
-                if ui.is_vertical() {
-                    ret.height = o
-                } else {
-                    ret.width = o
-                }
-            }
-            ret
-        })
+        self.preview_ui.as_ref().map(|ui| ui.area)
     }
 
     pub fn tui_area(&self) -> Rect {

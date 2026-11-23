@@ -3,6 +3,7 @@ pub mod image;
 #[cfg(feature = "image")]
 mod image_header;
 pub mod previewer;
+mod pty;
 mod view;
 pub use view::{Override, Preview};
 

@@ -292,7 +292,7 @@ local function check(r)
 end
 
 -- Populator tabs get no terminal-width variable; use a fixed width
-local rule = string.rep("-", 80)
+local rule = string.rep("─", 80)
 
 if index == 1 then
     print("### Pop Stash ###")

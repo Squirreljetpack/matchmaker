@@ -123,7 +123,7 @@ foreach ($field in $item.fields) {
     Write-Output "${name}: $($field.value)"
 }
 if ($item.notes) {
-    Write-Output '---'
+    Write-Output '───'
     Write-Output $item.notes
 }
 )''',

@@ -126,7 +126,7 @@ Write-Output "Username: $(if ($login.username) { $login.username } else { '-' })
 Write-Output "Password: $(if ($login.password) { $login.password } else { '-' })"
 Write-Output "TOTP URI: $(if ($login.totp_uri) { $login.totp_uri } else { '-' })"
 if ($item.content.note) {
-    Write-Output '---'
+    Write-Output '───'
     Write-Output $item.content.note
 }
 )''',

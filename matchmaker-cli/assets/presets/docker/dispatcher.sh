@@ -10,7 +10,7 @@ else
 fi
 
 echo $tool container "$@"
-printf "%${COLUMNS}s\n" | tr ' ' '-'
+printf "%${COLUMNS}s\n" | sed 's/ /─/g'
 
 $tool container "$@"
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 use tokio::sync::watch::{Receiver, Sender, channel};
 use tokio::task::JoinHandle;
 
-use super::{AppendOnly, Override};
+use super::{AppendOnly, Override, pty};
 use crate::config::PreviewerConfig;
 use crate::event::EventSender;
 use crate::message::Event;
@@ -227,10 +227,14 @@ impl Previewer {
                     let mut cmd_builder = Command::from_script(&cmd, &self.config.shell);
 
                     cmd_builder
-                        .envs(variables)
                         .stdout(Stdio::piped())
                         .stdin(Stdio::null())
                         .stderr(Stdio::null());
+
+                    // report the preview's size to shells that derive it from the terminal
+                    let pty_guard = pty::attach_stdin(&mut cmd_builder, &variables);
+
+                    cmd_builder.envs(variables);
 
                     #[cfg(unix)]
                     {
@@ -264,6 +268,9 @@ impl Previewer {
                             };
 
                             let handle = tokio::task::spawn_blocking(move || {
+                                // keep the terminal open while the command runs
+                                let _pty = pty_guard;
+
                                 let mut reader = BufReader::new(stdout);
                                 let mut raw_buf = Vec::new();
                                 let mut buf = [0u8; 8192];

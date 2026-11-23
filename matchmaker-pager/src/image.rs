@@ -364,7 +364,8 @@ mod preview_pager {
                 return true;
             };
             let marker = self.pushed_bytes;
-            if !self.push_chunk(sink, " \n") || !sink.replace_with_image(marker..marker + 1, image) {
+            if !self.push_chunk(sink, " \n") || !sink.replace_with_image(marker..marker + 1, image)
+            {
                 return false;
             }
             self.image_placed = true;

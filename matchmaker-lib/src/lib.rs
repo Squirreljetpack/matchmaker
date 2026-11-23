@@ -36,3 +36,6 @@ pub use ratatui::{
 };
 
 pub mod noninteractive;
+
+#[cfg(feature = "partial")]
+pub use matchmaker_partial::Apply;

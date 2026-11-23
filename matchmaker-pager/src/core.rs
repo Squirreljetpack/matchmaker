@@ -171,10 +171,7 @@ pub fn configure_tty_sink(pager: &Pager) -> bool {
     {
         return true;
     }
-    if atty::is(atty::Stream::Stderr) && pager.set_output_sink(std::io::stderr()).is_ok() {
-        return true;
-    }
-    false
+    atty::is(atty::Stream::Stderr) && pager.set_output_sink(std::io::stderr()).is_ok()
 }
 
 /// Stream `stdout` into an interactive `minus` pager, killing the child when
@@ -182,6 +179,23 @@ pub fn configure_tty_sink(pager: &Pager) -> bool {
 /// live.
 #[cfg(feature = "minus")]
 pub fn minus_page(stdout: ChildStdout, child: Child, cfg: &PagerConfig) {
+    minus_stream_child(stdout, child, cfg, |pager, chunk| match chunk {
+        Some(chunk) => pager.push_str(String::from_utf8_lossy(chunk)).is_ok(),
+        None => true,
+    });
+}
+
+/// The child-stream driver behind [`minus_page`]: pager and TTY sink setup, the
+/// pager-exit kill hook, and the `read_until(b'\n')` loop. `feed` receives every
+/// chunk as it arrives and a final `None` at EOF, whose result is ignored;
+/// returning `false` from a chunk stops the loop once the pager has quit.
+#[cfg(feature = "minus")]
+pub(crate) fn minus_stream_child(
+    stdout: ChildStdout,
+    child: Child,
+    cfg: &PagerConfig,
+    mut feed: impl FnMut(&Pager, Option<&[u8]>) -> bool,
+) {
     let pager = Pager::new();
     configure_pager(&pager, cfg);
     if !configure_tty_sink(&pager) {
@@ -213,14 +227,14 @@ pub fn minus_page(stdout: ChildStdout, child: Child, cfg: &PagerConfig) {
     });
 
     let mut stdout = BufReader::new(stdout);
-    let mut line = String::new();
+    let mut chunk = Vec::new();
     loop {
-        line.clear();
-        match stdout.read_line(&mut line) {
+        chunk.clear();
+        match stdout.read_until(b'\n', &mut chunk) {
             Ok(0) => break, // EOF: the child finished (or was killed)
             Ok(_) => {
                 // The channel closes when the pager quits; stop feeding.
-                if pager.push_str(line.clone()).is_err() {
+                if !feed(&pager, Some(&chunk)) {
                     break;
                 }
             }
@@ -231,6 +245,7 @@ pub fn minus_page(stdout: ChildStdout, child: Child, cfg: &PagerConfig) {
         }
     }
 
+    let _ = feed(&pager, None);
     let _ = pager_thread.join();
     // Reap the child: it either finished or was killed above.
     if let Some(child) = child_handle.lock().unwrap().take() {

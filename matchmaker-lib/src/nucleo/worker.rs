@@ -206,12 +206,12 @@ where
     }
 
     pub fn set_column_options(&mut self, index: usize, options: ColumnOptions) {
-        if options.contains(ColumnOptions::Optional) {
-            if let Some(filter_index) = self.filter_index(index) {
-                self.nucleo
-                    .pattern
-                    .configure_column(filter_index, nucleo::pattern::Variant::Optional)
-            }
+        if options.contains(ColumnOptions::Optional)
+            && let Some(filter_index) = self.filter_index(index)
+        {
+            self.nucleo
+                .pattern
+                .configure_column(filter_index, nucleo::pattern::Variant::Optional)
         }
 
         self.column_options[index] = options

@@ -19,7 +19,7 @@ use crate::config::PartialImageOptions;
 #[cfg(feature = "image-svg")]
 mod svg;
 
-pub use super::image_header::path_header;
+pub use super::image_header::{HeaderParser, path_header};
 
 /// Decoded image data with the options it should be displayed with.
 #[derive(Debug, Clone)]

@@ -37,6 +37,8 @@ pub use core::{
     PagerOpts, external_pager, external_text, minus_available, page_child, page_file, page_reader,
     page_text, resolve_pager, wait_with_timeout,
 };
+#[cfg(all(feature = "minus", feature = "image"))]
+pub use image::minus_page_preview;
 #[cfg(feature = "markdown")]
 pub use markdown::page_markdown;
 

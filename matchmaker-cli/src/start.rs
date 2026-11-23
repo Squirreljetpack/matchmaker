@@ -650,6 +650,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     // make matcher and matchmaker with matchmaker-and-matcher-maker
     let copy_trailing_newline = tui.copy_trailing_newline;
     let osc52 = tui.osc52;
+    let show_preview_image_options = render.preview.image.clone();
     let (
         mut mm,
         injector,
@@ -810,6 +811,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         preview_command_shell.clone(),
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_exec.load(), config)),
         previewer_help_config.clone(),
+        show_preview_image_options,
     );
     mm.register_preset_help_handler(
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_help.load(), config)),

@@ -28,6 +28,7 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
         preview_shell: Vec<OsString>,
         help_factory: matchmaker::HelpFactory,
         help_config: matchmaker::config::HelpDisplayConfig,
+        image_options: matchmaker::config::ImageOptions,
     ) {
         self.register_interrupt_handler(Interrupt::Execute, move |state| {
             if state.discriminant_payload != Some(4) {
@@ -67,9 +68,19 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 return;
             };
 
+            #[cfg(not(all(feature = "pager", feature = "image")))]
+            let _ = &image_options;
+
             if matchmaker_pager::minus_available() {
                 #[cfg(feature = "pager")]
-                matchmaker_pager::minus_page(stdout, child, pager)
+                {
+                    #[cfg(feature = "image")]
+                    matchmaker_pager::minus_page_preview(stdout, child, pager, &image_options);
+                    #[cfg(not(feature = "image"))]
+                    matchmaker_pager::minus_page(stdout, child, pager);
+                }
+                #[cfg(not(feature = "pager"))]
+                let _ = (stdout, child, pager);
             } else {
                 matchmaker_pager::external_pager(stdout, child)
             }

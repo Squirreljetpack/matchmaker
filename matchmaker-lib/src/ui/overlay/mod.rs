@@ -16,6 +16,8 @@ pub enum OverlayEffect {
     #[default]
     None,
     Disable,
+    /// Leave the overlay active and pass the input/action through to the underlying handler.
+    Passthrough,
 }
 
 /// Overlays receive the picker state (`MMState`) at their entry points so
@@ -163,26 +165,33 @@ impl<Act: ActionExt, T: SSS, D: 'static> OverlayUI<Act, T, D> {
         }
     }
 
-    /// Returns whether the overlay was active (handled the action)
+    /// Returns whether the overlay consumed the input.
     pub fn handle_input(&mut self, action: char, state: &mut MMState<'_, T, D>) -> bool {
         if let Some(x) = self.current_mut() {
             match x.handle_input(action, state) {
-                OverlayEffect::None => {}
-                OverlayEffect::Disable => self.disable(),
+                OverlayEffect::None => true,
+                OverlayEffect::Disable => {
+                    self.disable();
+                    true
+                }
+                OverlayEffect::Passthrough => false,
             }
-            true
         } else {
             false
         }
     }
 
+    /// Returns whether the overlay consumed the action.
     pub fn handle_action(&mut self, action: &Action<Act>, state: &mut MMState<'_, T, D>) -> bool {
         if let Some(inner) = self.current_mut() {
             match inner.handle_action(action, state) {
-                OverlayEffect::None => {}
-                OverlayEffect::Disable => self.disable(),
+                OverlayEffect::None => true,
+                OverlayEffect::Disable => {
+                    self.disable();
+                    true
+                }
+                OverlayEffect::Passthrough => false,
             }
-            true
         } else {
             false
         }

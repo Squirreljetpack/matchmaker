@@ -377,12 +377,33 @@ impl ResultsUI {
         self.preferred_widths.clear();
         self.row_cache[0].clear(); // empty limits still calls get_row which is invalidated if hidden_columns changed
     }
+
+    /// Evict cached rows for the given nucleo item ids (as from `get_nth_indexed`
+    /// or `Column::new_indexed`) and force the next `update_table` to rebuild if
+    /// any cached row was evicted; other rows stay cached.
+    pub fn invalidate_rows(&mut self, ids: impl IntoIterator<Item = u32>) {
+        let ids: Vec<u32> = ids.into_iter().collect();
+        if ids.is_empty() {
+            return;
+        }
+        let mut evicted = false;
+        for cache in &mut self.row_cache {
+            let before = cache.len();
+            cache.retain(|(id, _, _)| !ids.contains(id));
+            evicted |= cache.len() != before;
+        }
+        if evicted {
+            self.changed[0] = true;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Selector, matcher::matcher};
+    use crate::{Selector, matcher::matcher, nucleo::Column};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn height_increase_redraws_without_clearing_row_cache() {
@@ -413,5 +434,69 @@ mod tests {
 
         results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(results.row_data.len(), 8);
+    }
+
+    #[test]
+    fn invalidate_rows_evicts_only_targets_and_passes_index() {
+        let calls: Arc<Mutex<HashMap<Option<u32>, usize>>> = Arc::new(Mutex::new(HashMap::new()));
+        let calls_col = Arc::clone(&calls);
+        let mut worker = Worker::<&'static str, ()>::new(
+            [
+                Column::new_indexed("item", move |s: &&'static str, _: &(), id| {
+                    *calls_col.lock().unwrap().entry(id).or_insert(0) += 1;
+                    Text::from(*s)
+                })
+                .with_raw(|s: &&'static str, _: &()| (*s).into()),
+            ],
+            0,
+        );
+        let injector = worker.nucleo.injector();
+        for item in ["a", "b", "c", "d"] {
+            injector.push(item, |s, cols| cols[0] = (*s).into());
+        }
+        drop(injector);
+        while worker.nucleo.tick(10).running {}
+
+        let mut results = ResultsUI::new(ResultsConfig::default());
+        results.init(&mut worker);
+
+        let selector = Selector::new();
+        let mut m = matcher();
+
+        results.update_dimensions(Rect::new(0, 0, 40, 4));
+        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m);
+        assert_eq!(results.row_cache[0].len(), 4);
+
+        let target_id = results.row_cache[0][1].0;
+        let before = calls.lock().unwrap().clone();
+        for (id, _, _) in &results.row_cache[0] {
+            assert!(
+                before.get(&Some(*id)).copied().unwrap_or(0) >= 1,
+                "expected id {id} to have been formatted with Some(id)"
+            );
+        }
+
+        results.invalidate_rows([target_id]);
+        assert!(results.changed[0]);
+        results.update_table(&mut worker, &selector, &mut m);
+
+        let after = calls.lock().unwrap().clone();
+        for (id, _, _) in &results.row_cache[0] {
+            let prev = before.get(&Some(*id)).copied().unwrap_or(0);
+            let curr = after.get(&Some(*id)).copied().unwrap_or(0);
+            if *id == target_id {
+                assert_eq!(curr, prev + 1);
+            } else {
+                assert_eq!(curr, prev);
+            }
+        }
+
+        // Invalidating an uncached id does not dirty or re-format anything.
+        let before_noop = after;
+        results.invalidate_rows([9999]);
+        assert!(!results.changed[0]);
+        results.update_table(&mut worker, &selector, &mut m);
+        assert_eq!(*calls.lock().unwrap(), before_noop);
     }
 }

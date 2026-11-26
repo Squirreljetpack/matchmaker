@@ -66,7 +66,7 @@ experimental = []
 partial = ["matchmaker-partial", "matchmaker-partial-macros/partial"]
 # Image previews via the `<MM_IMAGE>` preview header. `image-all` (or any of the
 # `image/<codec>` dependency features) adds further formats.
-image = ["partial", "dep:image", "dep:ratatui-image", "image/png", "image/jpeg"]
+image = ["partial", "dep:image", "dep:ratatui-image", "image/png", "image/jpeg", "image/webp"]
 # SVG previews, rasterized with resvg. Built without text or font support.
 image-svg = ["image", "dep:resvg"]
 image-all = [

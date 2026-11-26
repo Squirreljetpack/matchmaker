@@ -74,6 +74,7 @@ use crate::{
 /// - Assemble rendered rows into the final table.
 pub fn render_row<T: SSS, D>(
     item: &nucleo::Item<T>,
+    id: Option<u32>,
     worker: &Worker<T, D>,
 
     width_limits: &[u16],
@@ -109,7 +110,7 @@ pub fn render_row<T: SSS, D>(
             continue;
         }
 
-        let mut t = c.format(item.data, &d);
+        let mut t = c.format_indexed(item.data, &d, id);
         let w = t.width();
         width_callback(i, w);
         if width_limits.get(i) == Some(&0) {
@@ -303,6 +304,7 @@ impl ResultsUI {
             };
             let texts = render_row(
                 &item,
+                (id != u32::MAX).then_some(id),
                 worker,
                 &self.width_limits,
                 &self.config.hidden_columns,

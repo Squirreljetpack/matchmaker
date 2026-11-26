@@ -16,8 +16,15 @@ use super::{injector::WorkerInjector, query::PickerQuery};
 use crate::{SSS, config::StringOrInt};
 
 type ColumnFormatFn<T, D> = Box<dyn for<'a> Fn(&'a T, &'a D) -> Text<'a> + Send + Sync>;
+type ColumnIndexedFormatFn<T, D> =
+    Box<dyn for<'a> Fn(&'a T, &'a D, Option<u32>) -> Text<'a> + Send + Sync>;
 type ColumnRawFn<T, D> = Box<dyn for<'a> Fn(&'a T, &'a D) -> Cow<'a, str> + Send + Sync>;
 type ColumnHighlightFn<T, D> = fn(&T, &D) -> bool;
+
+enum ColumnFormat<T, D> {
+    Plain(ColumnFormatFn<T, D>),
+    Indexed(ColumnIndexedFormatFn<T, D>),
+}
 
 fn never<T, D>(_: &T, _: &D) -> bool {
     false
@@ -25,7 +32,7 @@ fn never<T, D>(_: &T, _: &D) -> bool {
 
 pub struct Column<T, D = ()> {
     pub name: Arc<str>,
-    pub(super) format: ColumnFormatFn<T, D>,
+    format: ColumnFormat<T, D>,
     pub(super) raw: Option<ColumnRawFn<T, D>>,
     /// Whether the column should be passed to nucleo for matching and filtering.
     pub(super) filter: bool,
@@ -37,7 +44,7 @@ impl<T, D> Column<T, D> {
     pub fn new_boxed(name: impl Into<Arc<str>>, format: ColumnFormatFn<T, D>) -> Self {
         Self {
             name: name.into(),
-            format,
+            format: ColumnFormat::Plain(format),
             filter: true,
             raw: None,
             highlight: None,
@@ -49,6 +56,21 @@ impl<T, D> Column<T, D> {
         F: for<'a> Fn(&'a T, &'a D) -> Text<'a> + SSS,
     {
         Self::new_boxed(name, Box::new(f))
+    }
+
+    /// Like [`Self::new`], but the formatter also receives the item's stable
+    /// nucleo index (`None` when the caller has no index, e.g. `format`).
+    pub fn new_indexed<F>(name: impl Into<Arc<str>>, f: F) -> Self
+    where
+        F: for<'a> Fn(&'a T, &'a D, Option<u32>) -> Text<'a> + SSS,
+    {
+        Self {
+            name: name.into(),
+            format: ColumnFormat::Indexed(Box::new(f)),
+            filter: true,
+            raw: None,
+            highlight: None,
+        }
     }
 
     pub fn with_raw<F>(mut self, f: F) -> Self
@@ -87,7 +109,16 @@ impl<T, D> Column<T, D> {
     }
 
     pub fn format<'a>(&self, item: &'a T, d: &'a D) -> Text<'a> {
-        (self.format)(item, d)
+        self.format_indexed(item, d, None)
+    }
+
+    /// Format this column's cell, passing indexed formatters the given stable
+    /// nucleo item index (see [`Worker::get_nth_indexed`]).
+    pub fn format_indexed<'a>(&self, item: &'a T, d: &'a D, id: Option<u32>) -> Text<'a> {
+        match &self.format {
+            ColumnFormat::Plain(f) => f(item, d),
+            ColumnFormat::Indexed(f) => f(item, d, id),
+        }
     }
 
     /// Match/filter text. The renderer highlights the formatted cell, so this
@@ -96,7 +127,7 @@ impl<T, D> Column<T, D> {
         if let Some(r) = &self.raw {
             (r)(item, d)
         } else {
-            Cow::Owned((self.format)(item, d).to_string())
+            Cow::Owned(self.format(item, d).to_string())
         }
     }
 }

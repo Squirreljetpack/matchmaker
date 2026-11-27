@@ -95,15 +95,14 @@ frame = { title = "File History" }
 "@prev" = "BecomeSilent(mm -o git/grep)"
 "@reload" = "Reload"
 
-"ctrl-1" = "@summary"
+"alt-c" = "@summary"
 "ctrl-u" = ["@unstage", "Reload"]
 "@show" = [
     "#diff",
     "Execute({ DFT_CONTEXT=50 git --paginate diff --color=always --exit-code -U50 HEAD -- {+1} && echo no change; })",
 ]
 "alt-s" = "@commit"
-# "ctrl-c" = "@commit"
-"alt-c" = [
+"alt-shift-s" = [
     "ExecuteOrConfirm(git add . && echo 'All changes staged' || echo 'git add . failed')",
     "@commit",
 ]

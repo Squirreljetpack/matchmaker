@@ -225,9 +225,13 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                     // we could also impl this in the aliasing step
                     let pos = Position::from((mouse.column, mouse.row));
                     let layout = state.layout;
+                    let allow_bg_mouse = overlay_ui
+                        .as_ref()
+                        .and_then(|x| x.current())
+                        .is_none_or(|o| o.allow_mouse() == Some(true));
 
                     match mouse.kind {
-                        MouseEventKind::Down(MouseButton::Left) => {
+                        MouseEventKind::Down(MouseButton::Left) if allow_bg_mouse => {
                             let results_inner =
                                 picker_ui.results.config.frame.inner_of(layout.results);
                             if let Some(p) = preview_ui.as_mut()
@@ -345,7 +349,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                 overlay_ui.as_mut(),
                             );
                         }
-                        MouseEventKind::Drag(MouseButton::Left) => {
+                        MouseEventKind::Drag(MouseButton::Left) if allow_bg_mouse => {
                             if let Some(Err(start_pos)) = &mut state.dragging
                                 && let Some(p) = preview_ui.as_mut()
                             {
@@ -1146,7 +1150,7 @@ fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
     overlay_ui: Option<&mut OverlayUI<A, T, D>>,
 ) -> bool {
     if let Some(overlay_ui) = overlay_ui
-        && let Some(allow) = overlay_ui.current().map(|o| o.allow_scroll())
+        && let Some(allow) = overlay_ui.current().map(|o| o.allow_mouse())
     {
         match allow {
             None => {
@@ -2344,7 +2348,7 @@ mod test {
     }
 
     #[test]
-    fn overlay_allow_scroll_controls_mouse_scroll() {
+    fn overlay_allow_mouse_controls_mouse_scroll() {
         use crate::config::{OverlayConfig, OverlayLayoutSettings};
         use crate::nucleo::injector::Injector;
         use crate::ui::{Overlay, OverlayEffect};
@@ -2356,7 +2360,7 @@ mod test {
         }
 
         impl Overlay<NullActionExt, &'static str, ()> for StubOverlay {
-            fn allow_scroll(&self) -> Option<bool> {
+            fn allow_mouse(&self) -> Option<bool> {
                 self.allow
             }
 

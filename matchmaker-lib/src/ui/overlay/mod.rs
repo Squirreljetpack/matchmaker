@@ -38,12 +38,12 @@ pub trait Overlay<Act: ActionExt, T: SSS, D: 'static> {
         OverlayEffect::None
     }
 
-    /// How mouse wheel scrolling behaves while this overlay is active:
+    /// How mouse events behave while this overlay is active:
     /// - `None` (default): vertical scroll is forwarded as `Action::Up(1)` /
-    ///   `Action::Down(1)` and horizontal scroll is swallowed.
-    /// - `Some(false)`: scroll events are swallowed.
-    /// - `Some(true)`: normal background scrolling is allowed.
-    fn allow_scroll(&self) -> Option<bool> {
+    ///   `Action::Down(1)`; horizontal scroll, clicks, and drags are swallowed.
+    /// - `Some(false)`: all mouse events (scroll, clicks, drags) are swallowed.
+    /// - `Some(true)`: normal background mouse interaction is allowed.
+    fn allow_mouse(&self) -> Option<bool> {
         None
     }
 

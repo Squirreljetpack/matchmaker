@@ -103,7 +103,7 @@ pub fn render_row<T: SSS, D>(
     let mut skip = true; // assume no visible lines until proven otherwise
     let mut row_candidates = vec![];
     let columns = &worker.columns;
-    let d = (worker.text_preprocessor)(item.data);
+    let d = worker.column_ctx(item.data);
 
     for (i, c) in columns.iter().enumerate() {
         if hidden_cols.contains(i) {

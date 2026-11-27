@@ -5,14 +5,14 @@ use super::{
 use crate::{RenderFn, SSS};
 use std::{borrow::Cow, sync::Arc};
 
-impl<T: SSS, D: 'static> Worker<T, D> {
+impl<T: SSS, D: Send + Sync + 'static> Worker<T, D> {
     /// Returns a function which templates a string given an item using the column functions
     pub fn default_format_fn<const QUOTE: bool>(
         &self,
         blank_format: impl Fn(&T) -> Cow<'_, str> + SSS,
     ) -> RenderFn<T> {
         let columns = self.columns.clone();
-        let raw_preprocessor = self.raw_preprocessor.clone();
+        let data = self.data.clone();
 
         Box::new(move |item: &T, template: &str| {
             let mut result = String::with_capacity(template.len());
@@ -45,7 +45,7 @@ impl<T: SSS, D: 'static> Worker<T, D> {
                                     .iter()
                                     .find(|col| &*col.name == key.as_str())
                                     .and_then(|col| {
-                                        let d = raw_preprocessor(item)?;
+                                        let d = data.raw(item)?;
                                         Some(col.raw(item, &d).into_owned().into())
                                     })
                                     .unwrap_or(Cow::Borrowed("")),
@@ -83,7 +83,7 @@ impl<T: SSS, D: 'static> Worker<T, D> {
     pub fn append(&self, items: impl IntoIterator<Item = T>) -> u32 {
         let mut count = 0;
         for item in items {
-            if let Some(d) = (self.raw_preprocessor)(&item) {
+            if let Some(d) = self.data.raw(&item) {
                 injector::push_impl(&self.nucleo.injector(), &self.columns, item, &d);
                 count += 1;
             }

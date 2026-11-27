@@ -6,6 +6,7 @@ use bitflags::bitflags;
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
+    ops::Deref,
     sync::{
         Arc,
         atomic::{self, AtomicU32},
@@ -28,6 +29,66 @@ enum ColumnFormat<T, D> {
 
 fn never<T, D>(_: &T, _: &D) -> bool {
     false
+}
+
+/// Where the column context (`D`) comes from.
+pub enum ColumnData<T, D> {
+    /// One context shared by every item, replaced per populate with
+    /// [`Worker::set_data`].
+    Shared(Arc<D>),
+    /// Derived from the item itself, at injection and at render time.
+    PerItem {
+        raw: Arc<dyn Fn(&T) -> Option<D> + Send + Sync>,
+        text: Arc<dyn Fn(&T) -> D + Send + Sync>,
+    },
+}
+
+/// The context passed to a column function: borrowed from [`ColumnData::Shared`],
+/// or owned when derived per item.
+pub enum ColumnCtx<'a, D> {
+    Borrowed(&'a D),
+    Owned(D),
+}
+
+impl<D> Deref for ColumnCtx<'_, D> {
+    type Target = D;
+
+    fn deref(&self) -> &D {
+        match self {
+            Self::Borrowed(d) => d,
+            Self::Owned(d) => d,
+        }
+    }
+}
+
+impl<T, D> ColumnData<T, D> {
+    /// The context for `item` during injection, or `None` to drop the item.
+    pub fn raw(&self, item: &T) -> Option<ColumnCtx<'_, D>> {
+        match self {
+            Self::Shared(d) => Some(ColumnCtx::Borrowed(d)),
+            Self::PerItem { raw, .. } => raw(item).map(ColumnCtx::Owned),
+        }
+    }
+
+    /// The context for `item` during rendering.
+    pub fn text(&self, item: &T) -> ColumnCtx<'_, D> {
+        match self {
+            Self::Shared(d) => ColumnCtx::Borrowed(d),
+            Self::PerItem { text, .. } => ColumnCtx::Owned(text(item)),
+        }
+    }
+}
+
+impl<T, D> Clone for ColumnData<T, D> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Shared(d) => Self::Shared(Arc::clone(d)),
+            Self::PerItem { raw, text } => Self::PerItem {
+                raw: Arc::clone(raw),
+                text: Arc::clone(text),
+            },
+        }
+    }
 }
 
 pub struct Column<T, D = ()> {
@@ -147,10 +208,9 @@ where
     /// from the matcher. This avoids having to re-allocate on each pass.
     pub col_indices_buffer: Vec<u32>,
     pub columns: Arc<[Column<T, D>]>,
-    /// Preprocessor for raw column functions (used during injection)
-    pub raw_preprocessor: Arc<dyn Fn(&T) -> Option<D> + Send + Sync>,
-    /// Preprocessor for text column functions (used during rendering)
-    pub text_preprocessor: Arc<dyn Fn(&T) -> D + Send + Sync>,
+    /// The context handed to every column function; replaced per populate with
+    /// [`Self::set_data`]. See [`ColumnData`].
+    pub data: ColumnData<T, D>,
 
     // Background tasks which push to the injector check their version matches this or exit
     pub(super) version: Arc<AtomicU32>,
@@ -177,16 +237,11 @@ where
 {
     /// Column names must be distinct!
     ///
-    /// Identity preprocessors: no raw preprocessing (`Some(())`) and no
-    /// text preprocessing. Use [`Worker::new_with_preprocessors`] when the
-    /// worker needs a custom `D` (row data for the column formatters).
+    /// The only context is `()`. Use [`Worker::new_with_data`] when the worker
+    /// needs a custom `D`, or [`Worker::new_with_preprocessors`] when the
+    /// context is derived from each item.
     pub fn new(columns: impl IntoIterator<Item = Column<T, ()>>, default_column: usize) -> Self {
-        Self::new_with_preprocessors(
-            columns,
-            default_column,
-            Arc::new(|_: &T| Some(())),
-            Arc::new(|_: &T| ()),
-        )
+        Self::new_with_data(columns, default_column, ())
     }
 }
 
@@ -195,11 +250,42 @@ where
     T: SSS,
 {
     /// Column names must be distinct!
+    ///
+    /// Every column function receives `data` as its context, shared by all
+    /// items. Replace it per populate with [`Worker::set_data`]; injectors
+    /// created before the replacement keep the old context.
+    pub fn new_with_data(
+        columns: impl IntoIterator<Item = Column<T, D>>,
+        default_column: usize,
+        data: D,
+    ) -> Self {
+        Self::build(columns, default_column, ColumnData::Shared(Arc::new(data)))
+    }
+
+    /// Column names must be distinct!
+    ///
+    /// The context is preprocessed from each item, once for injection
+    /// (`raw_preprocessor`) and once for rendering (`text_preprocessor`).
     pub fn new_with_preprocessors(
         columns: impl IntoIterator<Item = Column<T, D>>,
         default_column: usize,
         raw_preprocessor: Arc<dyn Fn(&T) -> Option<D> + Send + Sync>,
         text_preprocessor: Arc<dyn Fn(&T) -> D + Send + Sync>,
+    ) -> Self {
+        Self::build(
+            columns,
+            default_column,
+            ColumnData::PerItem {
+                raw: raw_preprocessor,
+                text: text_preprocessor,
+            },
+        )
+    }
+
+    fn build(
+        columns: impl IntoIterator<Item = Column<T, D>>,
+        default_column: usize,
+        data: ColumnData<T, D>,
     ) -> Self {
         let columns: Arc<[_]> = columns.into_iter().collect();
         // Nucleo requires at least one matcher column; a config that ignores every
@@ -222,10 +308,20 @@ where
             ),
             column_options: vec![ColumnOptions::default(); columns.len()],
             columns,
-            raw_preprocessor,
-            text_preprocessor,
+            data,
             version: Arc::new(AtomicU32::new(0)),
         }
+    }
+
+    /// Replaces the shared column context; injectors created afterwards carry
+    /// it, earlier ones keep the previous context.
+    pub fn set_data(&mut self, data: D) {
+        self.data = ColumnData::Shared(Arc::new(data));
+    }
+
+    /// The column context for `item` during rendering.
+    pub fn column_ctx(&self, item: &T) -> ColumnCtx<'_, D> {
+        self.data.text(item)
     }
 
     /// Applies the matching config to the worker and its per-thread matchers.
@@ -275,7 +371,7 @@ where
         WorkerInjector {
             inner: self.nucleo.injector(),
             columns: self.columns.clone(),
-            raw_preprocessor: self.raw_preprocessor.clone(),
+            data: self.data.clone(),
             version: self.version.load(atomic::Ordering::Relaxed),
             picker_version: self.version.clone(),
         }
@@ -427,7 +523,7 @@ where
 
         let snapshot = self.nucleo.snapshot();
         snapshot.matched_items(..).find_map(|item| {
-            let d = (self.raw_preprocessor)(item.data)?;
+            let d = self.data.raw(item.data)?;
             let content = col.raw(item.data, &d);
             if content == query {
                 Some(item.data)
@@ -444,7 +540,7 @@ where
             StringOrInt::String(s) => self.columns.iter().find(|c| &*c.name == s.as_str())?,
             StringOrInt::Int(idx) => self.columns.get(*idx)?,
         };
-        let d = (self.raw_preprocessor)(item)?;
+        let d = self.data.raw(item)?;
         Some(col_val.raw(item, &d).into_owned().into())
     }
 }

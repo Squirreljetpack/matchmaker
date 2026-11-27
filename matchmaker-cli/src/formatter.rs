@@ -296,15 +296,15 @@ fn get_val<'a>(
         let idx = state.picker_ui.active_column_index();
 
         if let Some(col) = state.picker_ui.worker.columns.get(idx) {
-            let d = (state.picker_ui.worker.raw_preprocessor)(item)?;
+            let d = state.picker_ui.worker.data.raw(item)?;
             return Some(col.raw(item, &d).to_string().into());
         }
         None
     } else {
         if key.is_empty() {
-            let d = (state.picker_ui.worker.raw_preprocessor)(item)?;
-            let plain = match d.0 {
-                Err(s) => s,
+            let d = state.picker_ui.worker.data.raw(item)?;
+            let plain = match &d.0 {
+                Err(s) => s.clone(),
                 Ok(text) => text.to_string(),
             };
             Some(Cow::Owned(plain))
@@ -318,7 +318,7 @@ fn get_val<'a>(
             if let Some(idx) = idx
                 && let Some(col) = state.picker_ui.worker.columns.get(idx)
             {
-                let d = (state.picker_ui.worker.raw_preprocessor)(item)?;
+                let d = state.picker_ui.worker.data.raw(item)?;
                 return Some(col.raw(item, &d).to_string().into());
             }
 
@@ -371,7 +371,7 @@ fn handle_range(
             state
                 .map_selected_to_vec(|_, item| {
                     let mut row_res = Vec::new();
-                    let d = match (state.picker_ui.worker.raw_preprocessor)(item) {
+                    let d = match state.picker_ui.worker.data.raw(item) {
                         Some(d) => d,
                         None => return String::new(),
                     };
@@ -392,7 +392,7 @@ fn handle_range(
     } else {
         if let Some(item) = item_override {
             let mut row_res = Vec::new();
-            let d = (state.picker_ui.worker.raw_preprocessor)(item)?;
+            let d = state.picker_ui.worker.data.raw(item)?;
             for &col_idx in &columns_to_join {
                 let col = &state.picker_ui.worker.columns[col_idx];
                 let val = col.raw(item, &d).to_string();
@@ -406,7 +406,7 @@ fn handle_range(
             }
         } else if let Some(item) = state.current_raw() {
             let mut row_res = Vec::new();
-            let d = (state.picker_ui.worker.raw_preprocessor)(item)?;
+            let d = state.picker_ui.worker.data.raw(item)?;
             for &col_idx in &columns_to_join {
                 let col = &state.picker_ui.worker.columns[col_idx];
                 let val = col.raw(item, &d).to_string();

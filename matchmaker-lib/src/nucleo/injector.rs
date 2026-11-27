@@ -7,7 +7,7 @@ use std::sync::{
 };
 
 use super::Segmented;
-use super::worker::{Column, Worker, WorkerError};
+use super::worker::{Column, ColumnData, Worker, WorkerError};
 use crate::{SSS, nucleo::SegmentableItem};
 
 pub trait Injector {
@@ -59,7 +59,7 @@ impl Injector for () {
 pub struct WorkerInjector<T, D = ()> {
     pub(super) inner: nucleo::Injector<T>,
     pub(super) columns: Arc<[Column<T, D>]>,
-    pub(super) raw_preprocessor: Arc<dyn Fn(&T) -> Option<D> + Send + Sync>,
+    pub(super) data: ColumnData<T, D>,
     pub(super) version: u32,
     pub(super) picker_version: Arc<AtomicU32>,
 }
@@ -95,7 +95,7 @@ impl<T: SSS, D> Injector for WorkerInjector<T, D> {
         if self.is_closed() {
             return Err(WorkerError::InjectorShutdown);
         }
-        if let Some(d) = (self.raw_preprocessor)(&item) {
+        if let Some(d) = self.data.raw(&item) {
             push_impl(&self.inner, &self.columns, item, &d);
         }
         Ok(())
@@ -110,14 +110,9 @@ impl<T: SSS, D> Injector for WorkerInjector<T, D> {
         }
         let items: Vec<T> = items
             .into_iter()
-            .filter(|item| (self.raw_preprocessor)(item).is_some())
+            .filter(|item| self.data.raw(item).is_some())
             .collect();
-        extend_impl(
-            &self.inner,
-            &self.columns,
-            &self.raw_preprocessor,
-            items.into_iter(),
-        );
+        extend_impl(&self.inner, &self.columns, &self.data, items.into_iter());
         Ok(())
     }
 }
@@ -138,13 +133,13 @@ pub(crate) fn push_impl<T, D>(
 pub(super) fn extend_impl<T, D, I>(
     injector: &nucleo::Injector<T>,
     columns: &[Column<T, D>],
-    raw_preprocessor: &Arc<dyn Fn(&T) -> Option<D> + Send + Sync>,
+    data: &ColumnData<T, D>,
     items: I,
 ) where
     I: IntoIterator<Item = T> + ExactSizeIterator,
 {
     injector.extend(items, |item, dst| {
-        if let Some(d) = raw_preprocessor(item) {
+        if let Some(d) = data.raw(item) {
             for (column, text) in columns.iter().filter(|column| column.filter).zip(dst) {
                 *text = column.raw(item, &d).into()
             }
@@ -193,7 +188,7 @@ impl<T, D> Clone for WorkerInjector<T, D> {
         Self {
             inner: self.inner.clone(),
             columns: Arc::clone(&self.columns),
-            raw_preprocessor: Arc::clone(&self.raw_preprocessor),
+            data: self.data.clone(),
             version: self.version,
             picker_version: Arc::clone(&self.picker_version),
         }

@@ -42,7 +42,7 @@ use matchmaker::{
     event::{EventLoop, RenderSender},
     make_previewer,
     message::{Event, Interrupt},
-    nucleo::{Column, Line, Span, injector::Injector},
+    nucleo::{Column, ColumnData, Line, Span, injector::Injector},
     preview::AppendOnly,
     ui::toast,
 };
@@ -710,7 +710,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         render_tx.clone(),
         injector,
         mm.worker.columns.clone(),
-        mm.worker.text_preprocessor.clone(),
+        mm.worker.data.clone(),
     );
 
     // ----------- read -----------------------
@@ -829,7 +829,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     // reload handler
     let reload_render_tx = render_tx.clone();
     let reload_columns = mm.worker.columns.clone();
-    let reload_text_preprocessor = mm.worker.text_preprocessor.clone();
+    let reload_data = mm.worker.data.clone();
     let reload_shell = shell.clone();
     let mut cmd = initial_cmd;
     mm.register_interrupt_handler(Interrupt::Reload, move |state| {
@@ -841,7 +841,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
             reload_render_tx.clone(),
             injector,
             reload_columns.clone(),
-            reload_text_preprocessor.clone(),
+            reload_data.clone(),
         );
 
         if !state.payload().is_empty() {
@@ -971,7 +971,7 @@ fn inject_line(
     render_tx: RenderSender<MMAction>,
     injector: ConfigInjector,
     columns: Arc<[Column<String, ConfigPreprocessedData>]>,
-    text_preprocessor: Arc<dyn Fn(&String) -> ConfigPreprocessedData + Send + Sync>,
+    data: ColumnData<String, ConfigPreprocessedData>,
 ) -> impl FnMut(String) -> Result<(), matchmaker::nucleo::WorkerError> + Send {
     let mut header_buf: Vec<String> = Vec::with_capacity(header_lines);
     let mut remaining = header_lines;
@@ -989,7 +989,7 @@ fn inject_line(
                 let rows: Vec<Vec<Line<'static>>> = header_buf
                     .drain(..)
                     .map(|item| {
-                        let d = text_preprocessor(&item);
+                        let d = data.text(&item);
                         trim_trailing_empty(
                             columns
                                 .iter()

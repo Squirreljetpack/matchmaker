@@ -47,10 +47,10 @@ impl LuaState {
     /// Snapshot the current matchmaker state.
     pub(crate) fn from_mm<T: SSS + Render, D: 'static>(state: &MMState<'_, T, D>) -> Self {
         let columns = &state.picker_ui.worker.columns;
-        let preprocess = &state.picker_ui.worker.raw_preprocessor;
+        let preprocess = &state.picker_ui.worker.data;
 
         let item_columns = |item: &T| -> Option<Vec<(String, String)>> {
-            let d = preprocess(item)?;
+            let d = preprocess.raw(item)?;
             Some(
                 columns
                     .iter()

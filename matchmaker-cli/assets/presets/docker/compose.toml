@@ -15,7 +15,7 @@ names = ["name", "status", "id", { name = "source", hidden = true }]
 JQ = "jq"
 
 [previewer]
-# delay_clear = false
+# delay_clear_ms = 0
 
 [[preview.layout]]
 # Logs

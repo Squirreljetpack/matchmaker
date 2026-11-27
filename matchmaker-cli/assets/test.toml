@@ -19,7 +19,7 @@ content = "test"
 header_lines = 2
 
 [results]
-delay_clear = true
+delay_clear_ms = 250
 scroll_padding = 2
 
 # frame           = { type = "Rounded", sides = "", padding = 0 }

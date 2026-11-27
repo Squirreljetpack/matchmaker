@@ -1,6 +1,7 @@
 use crate::{config::RowConnectionStyle, ui::ResultsUI};
 use cba::_info;
 use ratatui::widgets::{Row, Table};
+use std::time::Instant;
 
 use crate::{
     SSS, Selector,
@@ -56,17 +57,21 @@ impl ResultsUI {
         // Section 1: Boundaries alignment, update width limits, early returns
         // Ensure cursor is within matched bounds, and update scroll position if bounds changed.
         if mc == 0 {
-            // Hold the previous table while new input is still being injected
-            // so a reload doesn't flash an empty pane; rebuild once a result
-            // arrives or the worker settles (all injectors dropped and matched).
-            if self.config.delay_clear && self.status.running {
-                return;
+            // Hold the previous table while new input is still being injected so
+            // a reload doesn't flash an empty pane, but only for
+            // `delay_clear_ms`: held rows can't be navigated, so a slow source
+            // must blank them instead of looking frozen.
+            if self.config.delay_clear_ms > 0 && self.status.running {
+                let held = self.hold_since.get_or_insert_with(Instant::now);
+                if held.elapsed().as_millis() < u128::from(self.config.delay_clear_ms) {
+                    return;
+                }
             }
-            self.table = Table::default();
-            self.row_data.clear();
-            self.separator_offsets.clear();
+            self.hold_since = None;
+            self.clear_table();
             return;
         }
+        self.hold_since = None;
         if mc < self.bottom + self.cursor as u32 && !self.cursor_disabled {
             self.cursor_jump(mc);
         } else {

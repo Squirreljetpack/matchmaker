@@ -8,7 +8,7 @@ max = 120
 [query]
 
 [results]
-delay_clear = true
+delay_clear_ms = 250
 wrap = true
 
 [status]

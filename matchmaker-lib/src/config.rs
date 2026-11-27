@@ -381,10 +381,12 @@ pub struct ResultsConfig {
     /// Always false if max_height is set
     pub vscroll_current_only: bool,
 
-    /// Keep the previous results visible while a reload is still injecting new
-    /// input instead of briefly clearing the table; the table is rebuilt once a
-    /// result arrives or the worker settles. Defaults to `false`.
-    pub delay_clear: bool,
+    /// Keep the previous results visible for up to this many milliseconds while
+    /// a reload is still injecting new input instead of briefly clearing the
+    /// table; the table is rebuilt once a result arrives or the worker settles.
+    /// Held rows can't be navigated, so the hold expires to keep a slow source
+    /// from looking frozen. `0` clears immediately. Defaults to 250.
+    pub delay_clear_ms: u64,
 
     /// Truncate the row height instead of the columns individually
     pub uniformly_truncate_columns: bool,
@@ -477,7 +479,7 @@ impl Default for ResultsConfig {
             separator_style: Default::default(),
             show_skipped: true,
             vscroll_current_only: true,
-            delay_clear: false,
+            delay_clear_ms: 250,
 
             width_overrides: vec![],
             resize_col_thresholds: [4, 4],

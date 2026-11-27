@@ -4,6 +4,7 @@ use ratatui::{
     text::Text,
     widgets::{Row, Table},
 };
+use std::time::Instant;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
@@ -73,6 +74,9 @@ pub struct ResultsUI {
     pad_top: u16,
     pub separator_offsets: Vec<u16>,
     pub table: Table<'static>,
+    /// When the current `delay_clear_ms` hold started (`None` while results are
+    /// arriving); see `update_table`.
+    hold_since: Option<Instant>,
 }
 
 impl ResultsUI {
@@ -107,6 +111,7 @@ impl ResultsUI {
             pad_top: 0,
             separator_offsets: Vec::new(),
             table: ratatui::widgets::Table::default(),
+            hold_since: None,
         }
     }
 
@@ -376,6 +381,22 @@ impl ResultsUI {
         self.width_limits.clear();
         self.preferred_widths.clear();
         self.row_cache[0].clear(); // empty limits still calls get_row which is invalidated if hidden_columns changed
+    }
+
+    /// Drop the rendered table and its row metadata (row→item mapping,
+    /// separators, reverse-mode padding) so the next [`Self::update_table`]
+    /// paints from scratch.
+    ///
+    /// Use when the shown rows no longer belong to the incoming item stream
+    /// (e.g. a pane switched directories): until the first match lands,
+    /// `update_table` holds the previous table for `delay_clear_ms`, and that
+    /// held table can neither be navigated nor trusted for row lookups.
+    pub fn clear_table(&mut self) {
+        self.table = Table::default();
+        self.row_data.clear();
+        self.separator_offsets.clear();
+        self.pad_top = 0;
+        self.changed[0] = true;
     }
 
     /// Evict cached rows for the given nucleo item ids (as from `get_nth_indexed`

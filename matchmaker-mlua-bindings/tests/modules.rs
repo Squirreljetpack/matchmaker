@@ -243,6 +243,15 @@ fn path_components_and_queries() {
     let lexists: bool = eval(&lua, &format!("return path.lexists({})", lua_path(&file)));
     assert!(lexists);
 
+    // path.unique: a taken name gets a free -N sibling, a free name is kept
+    let unique: String = eval(&lua, &format!("return path.unique({})", lua_path(&file)));
+    assert_eq!(unique, dir.path().join("hello.tar-1.gz").to_string_lossy());
+    let unique_free: String = eval(
+        &lua,
+        &format!("return path.unique({})", lua_path(&dir.join("free.txt"))),
+    );
+    assert_eq!(unique_free, dir.path().join("free.txt").to_string_lossy());
+
     let rel: String = eval(
         &lua,
         &format!(

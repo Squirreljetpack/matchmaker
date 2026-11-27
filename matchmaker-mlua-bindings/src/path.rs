@@ -100,6 +100,37 @@ pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
     })?;
     t.set("rel", rel_fn)?;
 
+    // path.unique(path) -> string
+    //
+    // The given path when nothing occupies it, else the first free sibling
+    // `stem-N.ext`: a rename target that never clobbers an existing name.
+    let unique_fn = lua.create_function(|_, p: String| {
+        let path = Path::new(&p);
+        if path.symlink_metadata().is_err() {
+            return Ok(p);
+        }
+        let parent = path.parent().unwrap_or(Path::new(""));
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| p.clone());
+        let ext = match path.extension() {
+            Some(ext) => format!(".{}", ext.to_string_lossy()),
+            None => String::new(),
+        };
+        for n in 1..1000 {
+            let candidate = parent.join(format!("{stem}-{n}{ext}"));
+            if candidate.symlink_metadata().is_err() {
+                return Ok(candidate.to_string_lossy().into_owned());
+            }
+        }
+        Err(mlua::Error::runtime(format!(
+            "path.unique({p:?}): no free name below {}",
+            parent.display()
+        )))
+    })?;
+    t.set("unique", unique_fn)?;
+
     // path.expand_tilde(path) -> string
     let expand_tilde_fn = lua.create_function(|_, p: String| Ok(cba::bath::expand_tilde(&p)))?;
     t.set("expand_tilde", expand_tilde_fn)?;

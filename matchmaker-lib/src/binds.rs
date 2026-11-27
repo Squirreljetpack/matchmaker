@@ -867,19 +867,19 @@ pub fn display_help<A: ActionExt + Display>(
             }
         }
 
-        // Put pure trace and alias first
-        let is_pure_trace_or_alias = |items: &[HelpItem]| -> bool {
+        // Put rows with a trace or alias first
+        let has_trace_or_alias = |items: &[HelpItem]| -> bool {
             !items.is_empty()
                 && items
                     .iter()
-                    .all(|item| matches!(item.kind, HelpItemKind::Trace | HelpItemKind::Alias))
+                    .any(|item| matches!(item.kind, HelpItemKind::Trace | HelpItemKind::Alias))
         };
 
-        let a_pure = is_pure_trace_or_alias(&a.1);
-        let b_pure = is_pure_trace_or_alias(&b.1);
+        let a_has_trace_or_alias = has_trace_or_alias(&a.1);
+        let b_has_trace_or_alias = has_trace_or_alias(&b.1);
 
-        if a_pure != b_pure {
-            return b_pure.cmp(&a_pure); // Prioritize true over false
+        if a_has_trace_or_alias != b_has_trace_or_alias {
+            return b_has_trace_or_alias.cmp(&a_has_trace_or_alias); // Prioritize true over false
         }
 
         // Sort within: compare actions, then fallback to trigger

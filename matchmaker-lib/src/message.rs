@@ -1,3 +1,5 @@
+use std::{fmt, sync::Arc};
+
 use bitflags::bitflags;
 use crossterm::event::MouseEvent;
 use ratatui::layout::Rect;
@@ -57,6 +59,28 @@ bitflags! {
 
         /// A manual request to open the preview was refused
         const PreviewDisabled = 1 << 18;
+
+        /// Results pane scrolled via mouse
+        const ResultsScrolled = 1 << 19;
+        /// Preview pane scrolled via mouse
+        const PreviewScrolled = 1 << 20;
+        /// Toast overlay scrolled via mouse
+        const ToastScrolled   = 1 << 21;
+
+        /// Results row area clicked
+        const ResultsClicked  = 1 << 22;
+        /// Preview pane clicked
+        const PreviewClicked  = 1 << 23;
+        /// Query input clicked
+        const QueryClicked    = 1 << 24;
+        /// Status bar clicked
+        const StatusClicked   = 1 << 25;
+        /// Header clicked
+        const HeaderClicked   = 1 << 26;
+        /// Footer clicked
+        const FooterClicked   = 1 << 27;
+        /// Toast overlay clicked
+        const ToastClicked    = 1 << 28;
     }
 }
 // ---------------------------------------------------------------------
@@ -112,7 +136,11 @@ impl<A: ActionExt> RenderCommand<A> {
 }
 
 // ---------------------------------------------------------------------
-#[derive(Debug)]
+/// Predicate/remapper used by [`BindDirective::SetActionFilter`]: return `None` to
+/// keep an action unchanged, `Some(acs![])` to drop it, or `Some(actions)` to
+/// replace it before resolving the bindmap.
+pub type ActionFilter<A> = Arc<dyn Fn(&Action<A>) -> Option<Actions<A>> + Send + Sync>;
+
 pub enum BindDirective<A: ActionExt> {
     Bind(Trigger, Actions<A>),
     PushBind(Trigger, Action<A>),
@@ -125,8 +153,31 @@ pub enum BindDirective<A: ActionExt> {
     /// Pop mode tags from the mode stack. Empty string pops the top tag;
     /// a non-empty tag removes all occurrences of that tag.
     PopMode(String),
+    /// Set or clear an action whitelist predicate applied before resolving
+    /// the bindmap. `None` clears the filter.
+    SetActionFilter(Option<ActionFilter<A>>),
     /// Override the event loop tick rate. While overridden, ticks are never
     /// skipped. `None` restores the base tick rate.
     OverrideTickrate(Option<u8>),
     Action(Action<A>),
+}
+
+impl<A: ActionExt> fmt::Debug for BindDirective<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bind(k, v) => f.debug_tuple("Bind").field(k).field(v).finish(),
+            Self::PushBind(k, v) => f.debug_tuple("PushBind").field(k).field(v).finish(),
+            Self::Unbind(k) => f.debug_tuple("Unbind").field(k).finish(),
+            Self::PopBind(k) => f.debug_tuple("PopBind").field(k).finish(),
+            Self::SetMode(s) => f.debug_tuple("SetMode").field(s).finish(),
+            Self::PushMode(s) => f.debug_tuple("PushMode").field(s).finish(),
+            Self::PopMode(s) => f.debug_tuple("PopMode").field(s).finish(),
+            Self::SetActionFilter(filter) => {
+                let label = filter.as_ref().map(|_| "<fn>");
+                f.debug_tuple("SetActionFilter").field(&label).finish()
+            }
+            Self::OverrideTickrate(rate) => f.debug_tuple("OverrideTickrate").field(rate).finish(),
+            Self::Action(action) => f.debug_tuple("Action").field(action).finish(),
+        }
+    }
 }

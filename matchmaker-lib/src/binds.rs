@@ -375,6 +375,97 @@ impl<A: ActionExt> BindMap<A> {
     }
 }
 
+/// Remap or drop concrete actions via `remap` (`None` keeps unchanged,
+/// `Some(empty)` drops, `Some(actions)` replaces) while preserving
+/// `Action::Semantic` for later resolution and dropping any `Action::Trace`
+/// span whose inner actions were all dropped. Pure traces (no inner actions
+/// originally) are preserved. Binds left empty are removed.
+pub(crate) fn remap_concrete_actions<A: ActionExt, F>(binds: &mut BindMap<A>, mut remap: F)
+where
+    F: FnMut(&Action<A>) -> Option<Actions<A>>,
+{
+    binds.retain(|_, actions| {
+        let mut out = Vec::with_capacity(actions.0.len());
+        let mut trace_start: Option<Action<A>> = None;
+        let mut trace_kept = Vec::new();
+        let mut trace_had_inner = false;
+
+        let flush_trace = |start: Option<Action<A>>,
+                           kept: &mut Vec<Action<A>>,
+                           had_inner: bool,
+                           closing: Option<Action<A>>,
+                           out: &mut Vec<Action<A>>| {
+            if let Some(s) = start {
+                if !kept.is_empty() || !had_inner {
+                    out.push(s);
+                    out.append(kept);
+                    if let Some(end) = closing {
+                        out.push(end);
+                    }
+                } else {
+                    kept.clear();
+                }
+            }
+        };
+
+        for action in std::mem::take(&mut actions.0) {
+            match action {
+                Action::Trace(ref s) if !s.is_empty() => {
+                    flush_trace(
+                        trace_start.take(),
+                        &mut trace_kept,
+                        trace_had_inner,
+                        None,
+                        &mut out,
+                    );
+                    trace_start = Some(action);
+                    trace_had_inner = false;
+                }
+                Action::Trace(_) => {
+                    flush_trace(
+                        trace_start.take(),
+                        &mut trace_kept,
+                        trace_had_inner,
+                        Some(action),
+                        &mut out,
+                    );
+                    trace_had_inner = false;
+                }
+                Action::Semantic(_) => {
+                    if trace_start.is_some() {
+                        trace_had_inner = true;
+                        trace_kept.push(action);
+                    } else {
+                        out.push(action);
+                    }
+                }
+                other => {
+                    let target = if trace_start.is_some() {
+                        trace_had_inner = true;
+                        &mut trace_kept
+                    } else {
+                        &mut out
+                    };
+                    match remap(&other) {
+                        None => target.push(other),
+                        Some(replacements) => target.extend(replacements.0),
+                    }
+                }
+            }
+        }
+        flush_trace(
+            trace_start.take(),
+            &mut trace_kept,
+            trace_had_inner,
+            None,
+            &mut out,
+        );
+
+        actions.0 = out;
+        !actions.0.is_empty()
+    });
+}
+
 fn dfs_semantic<A: ActionExt>(
     binds: &BindMap<A>,
     current: &str,

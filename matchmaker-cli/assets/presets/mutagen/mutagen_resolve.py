@@ -306,10 +306,10 @@ def interactive_resolve(sessions):
         if ctype == "ORPHAN_UNTRACKED_LOCAL":
             print("Type: Orphaned directory (deleted remotely, untracked/ignored files locally)")
             print(f"Local (Alpha):  {alpha.full_path(root)} (Contains untracked content)")
-            print(f"Remote (Beta):  <Deleted>")
+            print("Remote (Beta):  <Deleted>")
         elif ctype == "ORPHAN_UNTRACKED_REMOTE":
             print("Type: Orphaned directory (deleted locally, untracked/ignored files remotely)")
-            print(f"Local (Alpha):  <Deleted>")
+            print("Local (Alpha):  <Deleted>")
             print(f"Remote (Beta):  {beta.full_path(root)} (Contains untracked content)")
         else:
             print("Type: File / directory modification conflict")

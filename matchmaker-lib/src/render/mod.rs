@@ -292,8 +292,10 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                     let y = mouse.row - results_inner.top();
                                     debug!("Results clicked at: {y}");
                                     click = Click::ResultPos(y);
+                                    state.insert(Event::ResultsClicked);
                                 }
                             } else if layout.input.contains(pos) {
+                                state.insert(Event::QueryClicked);
                                 // The X offset of the start of the visible text relative to the terminal
                                 let text_start_x = layout.input.x + picker_ui.query.left();
 
@@ -304,6 +306,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                     picker_ui.query.set(None, 0);
                                 }
                             } else if layout.status.contains(pos) {
+                                state.insert(Event::StatusClicked);
                                 let x = pos.x.saturating_sub(layout.status.x);
                                 debug!("Status clicked at x: {x}");
                                 if let Some(action) =
@@ -312,6 +315,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                     click = Click::Semantic(action);
                                 }
                             } else if layout.header.contains(pos) {
+                                state.insert(Event::HeaderClicked);
                                 let rel_x = pos.x.saturating_sub(layout.header.x);
                                 let rel_y = pos.y.saturating_sub(layout.header.y);
                                 debug!("Header clicked at x: {rel_x}, y: {rel_y}");
@@ -321,6 +325,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                     click = Click::Semantic(action);
                                 }
                             } else if layout.footer.contains(pos) {
+                                state.insert(Event::FooterClicked);
                                 let rel_x = pos.x.saturating_sub(layout.footer.x);
                                 let rel_y = pos.y.saturating_sub(layout.footer.y);
                                 debug!("Footer clicked at x: {rel_x}, y: {rel_y}");
@@ -328,6 +333,12 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                 if let Some(action) = footer_ui.get_interaction(rel_x, rel_y) {
                                     click = Click::Semantic(action);
                                 }
+                            } else if layout.toast.contains(pos) {
+                                state.insert(Event::ToastClicked);
+                            } else if preview_ui.as_ref().is_some_and(|p| p.visible())
+                                && layout.preview.contains(pos)
+                            {
+                                state.insert(Event::PreviewClicked);
                             }
                         }
                         MouseEventKind::ScrollDown
@@ -1178,6 +1189,7 @@ fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
                     } else {
                         -1
                     });
+                state.insert(Event::ToastScrolled);
             } else if layout.preview.contains(pos) {
                 if let Some(p) = state.preview_ui.as_mut() {
                     if matches!(kind, MouseEventKind::ScrollDown) {
@@ -1185,8 +1197,10 @@ fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
                     } else {
                         p.up(1);
                     }
+                    state.insert(Event::PreviewScrolled);
                 }
             } else {
+                state.insert(Event::ResultsScrolled);
                 let next =
                     matches!(kind, MouseEventKind::ScrollDown) ^ state.picker_ui.results.reverse();
                 return if next {
@@ -1203,6 +1217,7 @@ fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
             } else if layout.preview.contains(pos) {
                 if let Some(p) = state.preview_ui.as_mut() {
                     p.scroll(true, if left { -1 } else { 1 });
+                    state.insert(Event::PreviewScrolled);
                 }
             } else if !left
                 || state.picker_ui.results.hscroll > 0
@@ -1212,6 +1227,7 @@ fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
                     .picker_ui
                     .results
                     .current_scroll(if left { -1 } else { 1 }, true);
+                state.insert(Event::ResultsScrolled);
             }
         }
         _ => {}

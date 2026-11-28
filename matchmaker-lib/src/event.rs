@@ -1,6 +1,6 @@
 use crate::action::{Action, ActionExt, Actions, NullActionExt};
 use crate::binds::{BindMap, BindMapExt, ResolvedBindMap, SimpleMouseEvent, TriggerKind};
-use crate::message::{BindDirective, Event, RenderCommand};
+use crate::message::{ActionFilter, BindDirective, Event, RenderCommand};
 use anyhow::Result;
 use arc_swap::ArcSwap;
 use cba::bait::ResultExt;
@@ -26,7 +26,6 @@ pub type BindSender<A> = mpsc::UnboundedSender<BindDirective<A>>;
 /// exits regardless.
 const TEARDOWN_GRACE: time::Duration = time::Duration::from_millis(2000);
 
-#[derive(Debug)]
 pub struct EventLoop<A: ActionExt> {
     txs: Vec<RenderSender<A>>,
     tick_interval: time::Duration,
@@ -38,6 +37,7 @@ pub struct EventLoop<A: ActionExt> {
 
     binds: Arc<ArcSwap<ResolvedBindMap<A>>>,
     original_binds: BindMap<A>,
+    action_filter: Option<ActionFilter<A>>,
     combiner: Combiner,
     fmt: KeyCombinationFormat,
 
@@ -56,6 +56,21 @@ pub struct EventLoop<A: ActionExt> {
 
     key_file: Option<PathBuf>,
     current_task: Option<tokio::task::JoinHandle<Result<()>>>,
+}
+
+impl<A: ActionExt> std::fmt::Debug for EventLoop<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EventLoop")
+            .field("tick_interval", &self.tick_interval)
+            .field("tick_rate_override", &self.tick_rate_override)
+            .field("paused", &self.paused)
+            .field("binds", &self.binds)
+            .field(
+                "action_filter",
+                &self.action_filter.as_ref().map(|_| "<fn>"),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 impl<A: ActionExt> Default for EventLoop<A> {
@@ -83,6 +98,7 @@ impl<A: ActionExt> EventLoop<A> {
 
             binds: Arc::new(ArcSwap::from_pointee(ResolvedBindMap::new())),
             original_binds: BindMap::new(),
+            action_filter: None,
             combiner,
             fmt,
             event_stream: None, // important not to initialize it too early?
@@ -269,6 +285,10 @@ impl<A: ActionExt> EventLoop<A> {
                 }
             }
 
+            BindDirective::SetActionFilter(filter) => {
+                self.action_filter = filter;
+            }
+
             BindDirective::OverrideTickrate(rate) => {
                 self.tick_rate_override = rate;
                 self.interval_dirty = true;
@@ -280,7 +300,14 @@ impl<A: ActionExt> EventLoop<A> {
                 return;
             }
         }
-        let binds = self.original_binds.clone();
+        self.resolve_and_store_binds();
+    }
+
+    fn resolve_and_store_binds(&self) {
+        let mut binds = self.original_binds.clone();
+        if let Some(filter) = &self.action_filter {
+            crate::binds::remap_concrete_actions(&mut binds, |a| filter(a));
+        }
         let mode = MODE.lock().unwrap();
         let resolved = binds.resolve_semantics(&mode);
         self.binds.store(Arc::new(resolved));
@@ -780,5 +807,56 @@ mod tests {
 
         loop_handle.handle_rebind(BindDirective::OverrideTickrate(None));
         assert_eq!(loop_handle.tick_rate_override, None);
+    }
+
+    #[test]
+    fn set_action_filter_filters_before_resolve_and_clears() {
+        use crate::acs;
+        use crate::binds::{PrefixFilter, Trigger, bindmap, key};
+
+        let binds: BindMap<NullActionExt> = bindmap!(
+            key!(up) => Action::Up(1),
+            key!(left) => Action::BackwardChar,
+            key!('x') => [Action::Trace("quit".into()), Action::Quit(1), Action::Trace(String::new())],
+            key!('a') => Action::Semantic("alias_quit".into()),
+            key!('b') => Action::Semantic("alias_down".into()),
+            Trigger {
+                kind: TriggerKind::Semantic("alias_quit".into()),
+                mode: PrefixFilter::default(),
+            } => Action::Quit(1),
+            Trigger {
+                kind: TriggerKind::Semantic("alias_down".into()),
+                mode: PrefixFilter::default(),
+            } => Action::Down(1),
+        );
+
+        let mut loop_handle = EventLoop::with_binds(binds);
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('x'))).is_some());
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('a'))).is_some());
+
+        loop_handle.handle_rebind(BindDirective::SetActionFilter(Some(Arc::new(
+            |a| match a {
+                Action::BackwardChar => Some(acs![Action::ForwardChar]),
+                Action::Up(_) | Action::Down(_) => None,
+                _ => Some(acs![]),
+            },
+        ))));
+
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!(up))).is_some());
+        assert_eq!(
+            loop_handle.get_bind(TriggerKind::Key(key!(left))),
+            Some(acs![Action::ForwardChar])
+        );
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('x'))).is_none());
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('a'))).is_none());
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('b'))).is_some());
+
+        loop_handle.handle_rebind(BindDirective::SetActionFilter(None));
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('x'))).is_some());
+        assert!(loop_handle.get_bind(TriggerKind::Key(key!('a'))).is_some());
+        assert_eq!(
+            loop_handle.get_bind(TriggerKind::Key(key!(left))),
+            Some(acs![Action::BackwardChar])
+        );
     }
 }

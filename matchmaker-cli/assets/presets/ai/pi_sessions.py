@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-import os, sys, json, datetime
+import os
+import json
+import datetime
 
 home = os.path.expanduser("~")
 

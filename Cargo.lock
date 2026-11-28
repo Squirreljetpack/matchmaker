@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-lib"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ansi-to-tui",
  "anyhow",

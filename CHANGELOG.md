@@ -1,3 +1,13 @@
+## [0.2.1] - 2026-11-28
+
+### 🐛 Bug Fixes
+
+- *(event)* Ignore SIGINT while paused and flush tty input on resume
+
+### ⚙️ Miscellaneous Tasks
+
+- Cleanup ci files
+
 ## [0.2.0] - 2026-11-26
 
 ### 🚀 Features

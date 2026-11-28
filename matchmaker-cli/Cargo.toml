@@ -1,6 +1,6 @@
 [package]
 name = "matchmaker-cli"
-version = "0.1.9"
+version = "0.2.0"
 authors = ["Squirreljetpack"]
 categories = ["command-line-utilities"]
 edition = "2024"

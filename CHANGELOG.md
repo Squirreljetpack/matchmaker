@@ -1,3 +1,26 @@
+## [0.2.0] - 2026-11-26
+
+### 🚀 Features
+
+- Built-in pager for directories, markdown, and images
+- *(results)* `invalidate_rows` for targeted row-cache eviction
+- *(worker)* Shared column context via `ColumnData` and `Worker::set_data`, so background pushes see the same data as rendering
+- *(config)* `delay_clear_ms` replaces `delay_clear` with a bounded hold
+- *(cli)* `--presets` takes an optional name to test resolvability
+- *(lib)* click + scroll events
+- *(binds)* sort aliases first in help display
+- *(presets)* Updated styles and binds
+
+### 🐛 Bug Fixes
+
+- *(preview)* Give preview commands a terminal sized to the preview area
+- *(preview)* Drop the shutdown wait and kill detached process groups instead
+- *(binds)* Sort aliases before non-alias actions in the help display
+
+### 📚 Documentation
+
+- *(presets)* Tighten the preset READMEs and update the pager and image docs
+
 ## [0.1.9] - 2026-11-20
 
 ### 🐛 Bug Fixes

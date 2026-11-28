@@ -1,0 +1,2 @@
+- name: Update Rust stable
+  run: rustup update stable --no-self-update && rustup default stable

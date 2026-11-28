@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "matchmaker-cli",
     "matchmaker-lib",
+    "matchmaker-markdown",
     "matchmaker-mlua-bindings",
     "matchmaker-pager",
     "matchmaker-partial",
@@ -20,6 +21,7 @@ matchmaker-partial-macros = { path = "./matchmaker-partial-macros" }
 [workspace.dependencies]
 cli_boilerplate_automation = { version = "0.*", features = ["serde", "bring", "dirs"] }
 matchmaker-lib = { version = "0.*" }
+matchmaker-markdown = { version = "0.*", path = "./matchmaker-markdown" }
 matchmaker-mlua-bindings = { version = "0.*" }
 matchmaker-pager = { version = "0.*" }
 matchmaker-partial = { version = "0.*" }

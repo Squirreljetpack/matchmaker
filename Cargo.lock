@@ -1639,16 +1639,18 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-markdown"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mermaid-text",
  "pulldown-cmark",
+ "ratatui",
+ "serde",
  "unicode-width",
 ]
 
 [[package]]
 name = "matchmaker-minus"
-version = "5.7.204"
+version = "5.7.205"
 dependencies = [
  "crossbeam-channel",
  "crossterm 0.29.0",

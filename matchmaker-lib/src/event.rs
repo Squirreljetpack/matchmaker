@@ -323,7 +323,10 @@ impl<A: ActionExt> EventLoop<A> {
         interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
         // Registered once for the whole loop; recreated per-iteration they
-        // would miss signals arriving between polls.
+        // would miss signals arriving between polls. SIGINT is tracked
+        // separately so it can be ignored while an external command owns the
+        // terminal.
+        let mut sigint = SigintStream::new();
         let mut terminations = termination_status();
 
         if let Some(path) = self.key_file.clone() {
@@ -352,21 +355,41 @@ impl<A: ActionExt> EventLoop<A> {
 
             // wait for resume signal
             while self.paused {
-                if let Some(event) = self.rx.recv().await {
-                    if matches!(event, Event::Resume) {
-                        debug!("Resumed from pause");
-                        self.paused = false;
-                        self.dirty = true;
-                        self.send(RenderCommand::Ack);
-                        self.send(RenderCommand::Redraw);
-                        if !self.optional_stream {
-                            self.event_stream = Some(EventStream::new());
-                        }
-                        break;
+                tokio::select! {
+                    biased;
+
+                    // While paused, a foreground child owns the terminal and
+                    // receives ^C directly; consume SIGINT so it is not queued
+                    // and replayed on resume.
+                    _ = sigint.recv() => {
+                        debug!("Ignoring SIGINT while paused");
                     }
-                } else {
-                    error!("Event controller closed while paused.");
-                    break;
+
+                    status = &mut terminations => {
+                        info!("Received termination signal while paused, exiting with {status}");
+                        self.exit_after_teardown(status);
+                    }
+
+                    event = self.rx.recv() => {
+                        if let Some(event) = event {
+                            if matches!(event, Event::Resume) {
+                                debug!("Resumed from pause");
+                                sigint.drain();
+                                self.paused = false;
+                                self.dirty = true;
+                                if !self.optional_stream {
+                                    flush_tty_input();
+                                    self.event_stream = Some(EventStream::new());
+                                }
+                                self.send(RenderCommand::Ack);
+                                self.send(RenderCommand::Redraw);
+                                break;
+                            }
+                        } else {
+                            error!("Event controller closed while paused.");
+                            break;
+                        }
+                    }
                 }
             }
 
@@ -402,8 +425,8 @@ impl<A: ActionExt> EventLoop<A> {
                     self.dirty = false;
                 }
 
-                // In case ctrl-c manifests as a signal instead of a key
-                _ = tokio::signal::ctrl_c() => {
+                // In case ctrl-c manifests as a signal instead of a key (non-unix)
+                _ = tokio::signal::ctrl_c(), if cfg!(not(unix)) => {
                     self.record_key("ctrl-c".into());
                     if let Some(actions) = self.get_bind(TriggerKind::Key(key!(ctrl-c))) {
                         self.send_actions(actions, Some("ctrl-c".into()));
@@ -411,6 +434,11 @@ impl<A: ActionExt> EventLoop<A> {
                         self.send(RenderCommand::quit());
                         info!("Received ctrl-c");
                     }
+                }
+
+                _ = sigint.recv() => {
+                    info!("Received termination signal, exiting with 130");
+                    self.exit_after_teardown(130);
                 }
 
                 // OS-level termination: leave through the normal teardown
@@ -668,9 +696,71 @@ async fn scroll_deadline_future(deadline: &mut Option<std::pin::Pin<Box<time::Sl
     }
 }
 
+/// Persistent SIGINT listener on Unix; pends forever on other platforms.
+struct SigintStream {
+    #[cfg(unix)]
+    rx: Option<tokio::signal::unix::Signal>,
+}
+
+impl SigintStream {
+    fn new() -> Self {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            let rx = match signal(SignalKind::interrupt()) {
+                Ok(rx) => Some(rx),
+                Err(e) => {
+                    error!("Failed to register SIGINT listener: {e}");
+                    None
+                }
+            };
+            Self { rx }
+        }
+        #[cfg(not(unix))]
+        {
+            Self {}
+        }
+    }
+
+    async fn recv(&mut self) {
+        #[cfg(unix)]
+        if let Some(rx) = &mut self.rx
+            && rx.recv().await.is_some()
+        {
+            return;
+        }
+        std::future::pending::<()>().await
+    }
+
+    /// Discard any SIGINT already queued while a foreground child owned the terminal.
+    fn drain(&mut self) {
+        #[cfg(unix)]
+        if let Some(rx) = &mut self.rx {
+            use futures::FutureExt;
+            while let Some(Some(())) = rx.recv().now_or_never() {}
+        }
+    }
+}
+
+/// Discard unread bytes from the terminal input queue so keystrokes typed
+/// while an external command owned the terminal are not replayed on resume.
+fn flush_tty_input() {
+    #[cfg(unix)]
+    {
+        use nix::sys::termios::{FlushArg, tcflush};
+        if let Ok(tty) = std::fs::File::open("/dev/tty") {
+            if let Err(e) = tcflush(&tty, FlushArg::TCIFLUSH) {
+                debug!("tcflush(/dev/tty) failed: {e}");
+            }
+        } else if let Err(e) = tcflush(std::io::stdin(), FlushArg::TCIFLUSH) {
+            debug!("tcflush(stdin) failed: {e}");
+        }
+    }
+}
+
 /// Resolves with the shell-conventional exit status of the first termination
-/// signal received (SIGINT → 130, SIGTERM → 143, SIGHUP → 129). Pends forever
-/// on platforms without signals or when listener registration fails.
+/// signal received (SIGTERM → 143, SIGHUP → 129). Pends forever on platforms
+/// without signals or when listener registration fails.
 fn termination_status() -> std::pin::Pin<Box<dyn std::future::Future<Output = i32> + Send>> {
     #[cfg(unix)]
     {
@@ -693,7 +783,6 @@ fn termination_status() -> std::pin::Pin<Box<dyn std::future::Future<Output = i3
             }
         };
 
-        let mut sigint = listen(SignalKind::interrupt(), 130);
         let mut sigterm = listen(SignalKind::terminate(), 143);
         let mut sighup = listen(SignalKind::hangup(), 129);
 
@@ -702,7 +791,6 @@ fn termination_status() -> std::pin::Pin<Box<dyn std::future::Future<Output = i3
         Box::pin(
             async move {
                 tokio::select! {
-                    code = &mut sigint => code,
                     code = &mut sigterm => code,
                     code = &mut sighup => code,
                 }

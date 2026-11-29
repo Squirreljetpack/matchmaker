@@ -159,7 +159,7 @@ mod imp {
         }
         #[cfg(feature = "image")]
         if image_protocol != ImageProtocol::None {
-            tty.write_all(image_query().as_bytes())?;
+            tty.write_all(image_query(image_protocol).as_bytes())?;
         }
         #[cfg(not(feature = "image"))]
         let _ = image_protocol;
@@ -221,7 +221,7 @@ mod imp {
     /// asks for when it queries stdio itself, minus the probes whose answers
     /// matchmaker has no use for (background color, text sizing).
     #[cfg(feature = "image")]
-    fn image_query() -> String {
+    fn image_query(image_protocol: ImageProtocol) -> String {
         use ratatui_image::picker::{
             ProtocolType,
             cap_parser::{Parser, QueryStdioOptions},
@@ -229,14 +229,23 @@ mod imp {
 
         // Mirror ratatui-image's own tmux detection: inside tmux the query must
         // be wrapped in a passthrough sequence.
-        let is_tmux = std::env::var("TERM").is_ok_and(|t| t.starts_with("tmux"))
-            || std::env::var("TERM_PROGRAM").is_ok_and(|t| t == "tmux");
+        let term = std::env::var("TERM").ok();
+        let term_program = std::env::var("TERM_PROGRAM").ok();
+        let is_tmux = term.as_deref().is_some_and(|t| t.starts_with("tmux"))
+            || term_program.as_deref() == Some("tmux");
 
         let mut options = QueryStdioOptions::default();
-        // Terminals that claim kitty/sixel support but render it incorrectly.
-        if std::env::var("WEZTERM_EXECUTABLE").is_ok_and(|v| !v.is_empty())
+        // Skip protocol probes when:
+        // - the protocol is explicitly configured (only cell size is needed)
+        // - the terminal claims kitty/sixel support but renders it incorrectly
+        // - the terminal does not parse APC sequences (macOS Terminal.app prints
+        //   the kitty probe payload `i=31,s=1,v=1,a=q,t=d,f=24;AAAA` verbatim)
+        let skip_protocol_probes = image_protocol != ImageProtocol::Auto
+            || std::env::var("WEZTERM_EXECUTABLE").is_ok_and(|v| !v.is_empty())
             || std::env::var("KONSOLE_VERSION").is_ok_and(|v| !v.is_empty())
-        {
+            || term_program.as_deref() == Some("Apple_Terminal")
+            || matches!(term.as_deref(), Some("linux" | "dumb"));
+        if skip_protocol_probes {
             options.blacklist_protocols = vec![ProtocolType::Kitty, ProtocolType::Sixel];
         }
 

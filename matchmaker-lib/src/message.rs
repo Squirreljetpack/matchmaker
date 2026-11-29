@@ -67,20 +67,8 @@ bitflags! {
         /// Toast overlay scrolled via mouse
         const ToastScrolled   = 1 << 21;
 
-        /// Results row area clicked
-        const ResultsClicked  = 1 << 22;
-        /// Preview pane clicked
-        const PreviewClicked  = 1 << 23;
-        /// Query input clicked
-        const QueryClicked    = 1 << 24;
-        /// Status bar clicked
-        const StatusClicked   = 1 << 25;
-        /// Header clicked
-        const HeaderClicked   = 1 << 26;
-        /// Footer clicked
-        const FooterClicked   = 1 << 27;
-        /// Toast overlay clicked
-        const ToastClicked    = 1 << 28;
+        /// A pane or overlay was clicked; inspect the click on state
+        const Clicked = 1 << 22;
     }
 }
 // ---------------------------------------------------------------------

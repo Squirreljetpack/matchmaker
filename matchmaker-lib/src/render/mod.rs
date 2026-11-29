@@ -1,16 +1,18 @@
 mod dynamic;
+mod mouse;
 mod state;
 
-use cba::_info;
-use cba::bait::ResultExt;
-use crossterm::event::{MouseButton, MouseEventKind};
 pub use dynamic::*;
+pub use mouse::*;
 pub use state::*;
+
+pub(crate) use mouse::find_interaction;
 // ------------------------------
 
 use std::io::Write;
 
-use log::{debug, info, warn};
+use cba::bait::ResultExt;
+use log::{info, warn};
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use tokio::sync::mpsc;
@@ -21,7 +23,7 @@ use crate::action::{Action, ActionExt};
 use crate::config::{CursorSetting, ExitConfig, RowConnectionStyle};
 use crate::event::{BindSender, EventSender};
 use crate::matcher::matcher;
-use crate::message::{BindDirective, Event, Interrupt, RenderCommand};
+use crate::message::{Event, Interrupt, RenderCommand};
 use crate::tui::Tui;
 use crate::ui::{DisplayUI, OverlayUI, PickerUI, PreviewUI, QueryUI, ResultsUI, StatusUI, UI};
 use crate::{AcceptHook, ActionAliaser, ActionExtHandler, Initializer, MatchError, SSS};
@@ -82,7 +84,6 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
         ));
     }
 
-    let mut click = Click::None;
     #[cfg(feature = "image")]
     let (mut image_cells, mut was_image_covered) = (Vec::new(), false);
 
@@ -221,201 +222,18 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                     picker_ui.header.header_table(columns);
                 }
                 RenderCommand::Mouse(mouse) => {
-                    use crate::config::Side;
-                    // we could also impl this in the aliasing step
-                    let pos = Position::from((mouse.column, mouse.row));
-                    let layout = state.layout;
-                    let allow_bg_mouse = overlay_ui
-                        .as_ref()
-                        .and_then(|x| x.current())
-                        .is_none_or(|o| o.allow_mouse() == Some(true));
-
-                    match mouse.kind {
-                        MouseEventKind::Down(MouseButton::Left) if allow_bg_mouse => {
-                            let results_inner =
-                                picker_ui.results.config.frame.inner_of(layout.results);
-                            if let Some(p) = preview_ui.as_mut()
-                                && p.visible()
-                                && let drag_width = p.drag_width()
-                                && drag_width > 0
-                                && let Some(side) = p.setting().map(|s| &s.layout.side)
-                                && match side {
-                                    Side::Right => {
-                                        let drag_area = Rect {
-                                            x: layout.preview.x,
-                                            y: layout.preview.y,
-                                            width: drag_width,
-                                            height: layout.preview.height,
-                                        };
-                                        drag_area.contains(pos)
-                                    }
-                                    Side::Left => {
-                                        let drag_area = Rect {
-                                            x: layout.preview.x
-                                                + layout.preview.width.saturating_sub(drag_width),
-                                            y: layout.preview.y,
-                                            width: drag_width,
-                                            height: layout.preview.height,
-                                        };
-                                        drag_area.contains(pos)
-                                    }
-                                    Side::Bottom => {
-                                        let drag_area = Rect {
-                                            x: layout.preview.x,
-                                            y: layout.preview.y,
-                                            width: layout.preview.width,
-                                            height: drag_width,
-                                        };
-                                        drag_area.contains(pos)
-                                    }
-                                    Side::Top => {
-                                        let drag_area = Rect {
-                                            x: layout.preview.x,
-                                            y: layout.preview.y
-                                                + layout.preview.height.saturating_sub(drag_width),
-                                            width: layout.preview.width,
-                                            height: drag_width,
-                                        };
-                                        drag_area.contains(pos)
-                                    }
-                                }
-                            {
-                                state.dragging = Some(Err(pos));
-                                _info!(state.dragging);
-                            } else if results_inner.contains(pos) {
-                                let relative_x = pos.x.saturating_sub(results_inner.x);
-                                if let Some(idx) = picker_ui.results.get_gutter_col_idx(relative_x)
-                                {
-                                    _info!(state.dragging);
-                                    state.dragging = Some(Ok((pos, idx)));
-                                } else {
-                                    let y = mouse.row - results_inner.top();
-                                    debug!("Results clicked at: {y}");
-                                    click = Click::ResultPos(y);
-                                    state.insert(Event::ResultsClicked);
-                                }
-                            } else if layout.input.contains(pos) {
-                                state.insert(Event::QueryClicked);
-                                // The X offset of the start of the visible text relative to the terminal
-                                let text_start_x = layout.input.x + picker_ui.query.left();
-
-                                if pos.x >= text_start_x {
-                                    let visual_offset = pos.x - text_start_x;
-                                    picker_ui.query.set_at_visual_offset(visual_offset);
-                                } else {
-                                    picker_ui.query.set(None, 0);
-                                }
-                            } else if layout.status.contains(pos) {
-                                state.insert(Event::StatusClicked);
-                                let x = pos.x.saturating_sub(layout.status.x);
-                                debug!("Status clicked at x: {x}");
-                                if let Some(action) =
-                                    find_interaction(picker_ui.status.interactions(), x)
-                                {
-                                    click = Click::Semantic(action);
-                                }
-                            } else if layout.header.contains(pos) {
-                                state.insert(Event::HeaderClicked);
-                                let rel_x = pos.x.saturating_sub(layout.header.x);
-                                let rel_y = pos.y.saturating_sub(layout.header.y);
-                                debug!("Header clicked at x: {rel_x}, y: {rel_y}");
-
-                                if let Some(action) = picker_ui.header.get_interaction(rel_x, rel_y)
-                                {
-                                    click = Click::Semantic(action);
-                                }
-                            } else if layout.footer.contains(pos) {
-                                state.insert(Event::FooterClicked);
-                                let rel_x = pos.x.saturating_sub(layout.footer.x);
-                                let rel_y = pos.y.saturating_sub(layout.footer.y);
-                                debug!("Footer clicked at x: {rel_x}, y: {rel_y}");
-
-                                if let Some(action) = footer_ui.get_interaction(rel_x, rel_y) {
-                                    click = Click::Semantic(action);
-                                }
-                            } else if layout.toast.contains(pos) {
-                                state.insert(Event::ToastClicked);
-                            } else if preview_ui.as_ref().is_some_and(|p| p.visible())
-                                && layout.preview.contains(pos)
-                            {
-                                state.insert(Event::PreviewClicked);
-                            }
-                        }
-                        MouseEventKind::ScrollDown
-                        | MouseEventKind::ScrollUp
-                        | MouseEventKind::ScrollLeft
-                        | MouseEventKind::ScrollRight => {
-                            let mut dispatcher = state.dispatcher(
-                                &mut ui,
-                                &mut picker_ui,
-                                &mut footer_ui,
-                                &mut preview_ui,
-                                &controller_tx,
-                            );
-                            did_cursor_wrap = handle_mouse_scroll(
-                                mouse.kind,
-                                pos,
-                                layout,
-                                &mut dispatcher,
-                                overlay_ui.as_mut(),
-                            );
-                        }
-                        MouseEventKind::Drag(MouseButton::Left) if allow_bg_mouse => {
-                            if let Some(Err(start_pos)) = &mut state.dragging
-                                && let Some(p) = preview_ui.as_mut()
-                            {
-                                let side =
-                                    p.setting().map(|s| &s.layout.side).unwrap_or(&Side::Right);
-                                match side {
-                                    Side::Right => {
-                                        if pos.x < start_pos.x {
-                                            p.expand(start_pos.x - pos.x);
-                                        } else if pos.x > start_pos.x {
-                                            p.shrink(pos.x - start_pos.x);
-                                        }
-                                    }
-                                    Side::Left => {
-                                        if pos.x > start_pos.x {
-                                            p.expand(pos.x - start_pos.x);
-                                        } else if pos.x < start_pos.x {
-                                            p.shrink(start_pos.x - pos.x);
-                                        }
-                                    }
-                                    Side::Bottom => {
-                                        if pos.y < start_pos.y {
-                                            p.expand(start_pos.y - pos.y);
-                                        } else if pos.y > start_pos.y {
-                                            p.shrink(pos.y - start_pos.y);
-                                        }
-                                    }
-                                    Side::Top => {
-                                        if pos.y > start_pos.y {
-                                            p.expand(pos.y - start_pos.y);
-                                        } else if pos.y < start_pos.y {
-                                            p.shrink(start_pos.y - pos.y);
-                                        }
-                                    }
-                                }
-                                *start_pos = pos;
-                            } else if let Some(Ok((start_pos, stored_column))) = &mut state.dragging
-                            {
-                                if pos.x > start_pos.x {
-                                    picker_ui
-                                        .results
-                                        .resize_col((pos.x - start_pos.x) as i16, *stored_column);
-                                } else if pos.x < start_pos.x {
-                                    picker_ui.results.resize_col(
-                                        -((start_pos.x - pos.x) as i16),
-                                        *stored_column,
-                                    );
-                                }
-                                *start_pos = pos;
-                            }
-                        }
-                        MouseEventKind::Up(MouseButton::Left) => {
-                            state.dragging = None;
-                        }
-                        _ => {}
+                    if let Some(wrap) = handle_mouse(
+                        mouse,
+                        &mut state,
+                        &mut ui,
+                        &mut picker_ui,
+                        &mut footer_ui,
+                        &mut preview_ui,
+                        &controller_tx,
+                        &bind_tx,
+                        overlay_ui.as_mut(),
+                    ) {
+                        did_cursor_wrap = wrap;
                     }
                 }
                 RenderCommand::NoMatch => {
@@ -1144,140 +962,12 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
         if did_reload {
             controller_tx.send(Event::Reloaded)._elog();
         }
-
-        click.process(&mut picker_ui.results, &mut buffer, &bind_tx);
     }
 
     Err(MatchError::EventLoopClosed)
 }
 
 // ------------------------- HELPERS ----------------------------
-
-fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
-    kind: MouseEventKind,
-    pos: Position,
-    layout: Layout,
-    state: &mut MMState<'_, T, D>,
-    overlay_ui: Option<&mut OverlayUI<A, T, D>>,
-) -> bool {
-    if let Some(overlay_ui) = overlay_ui
-        && let Some(allow) = overlay_ui.current().map(|o| o.allow_mouse())
-    {
-        match allow {
-            None => {
-                let action = match kind {
-                    MouseEventKind::ScrollUp => Action::Up(1),
-                    MouseEventKind::ScrollDown => Action::Down(1),
-                    _ => return false,
-                };
-                overlay_ui.handle_action(&action, state);
-                return false;
-            }
-            Some(false) => return false,
-            Some(true) => {}
-        }
-    }
-
-    match kind {
-        MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-            if layout.toast.contains(pos) {
-                state
-                    .ui
-                    .toast
-                    .scroll(if matches!(kind, MouseEventKind::ScrollDown) {
-                        1
-                    } else {
-                        -1
-                    });
-                state.insert(Event::ToastScrolled);
-            } else if layout.preview.contains(pos) {
-                if let Some(p) = state.preview_ui.as_mut() {
-                    if matches!(kind, MouseEventKind::ScrollDown) {
-                        p.down(1);
-                    } else {
-                        p.up(1);
-                    }
-                    state.insert(Event::PreviewScrolled);
-                }
-            } else {
-                state.insert(Event::ResultsScrolled);
-                let next =
-                    matches!(kind, MouseEventKind::ScrollDown) ^ state.picker_ui.results.reverse();
-                return if next {
-                    state.picker_ui.results.cursor_next()
-                } else {
-                    state.picker_ui.results.cursor_prev()
-                };
-            }
-        }
-        MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight => {
-            let left = matches!(kind, MouseEventKind::ScrollLeft);
-            if layout.toast.contains(pos) {
-                // The toast only scrolls vertically.
-            } else if layout.preview.contains(pos) {
-                if let Some(p) = state.preview_ui.as_mut() {
-                    p.scroll(true, if left { -1 } else { 1 });
-                    state.insert(Event::PreviewScrolled);
-                }
-            } else if !left
-                || state.picker_ui.results.hscroll > 0
-                || !state.picker_ui.query.is_empty()
-            {
-                state
-                    .picker_ui
-                    .results
-                    .current_scroll(if left { -1 } else { 1 }, true);
-                state.insert(Event::ResultsScrolled);
-            }
-        }
-        _ => {}
-    }
-
-    false
-}
-
-pub enum Click {
-    None,
-    ResultPos(u16),
-    Semantic(String),
-}
-
-impl Click {
-    fn process<A: ActionExt>(
-        &mut self,
-        results: &mut ResultsUI,
-        _buffer: &mut Vec<RenderCommand<A>>,
-        bind_tx: &BindSender<A>,
-    ) {
-        match self {
-            Click::ResultPos(y) => {
-                if let Some(idx) = results.get_index_of_row(*y) {
-                    results.cursor_jump(idx);
-                }
-            }
-            Click::Semantic(s) => {
-                bind_tx
-                    .send(BindDirective::Action(Action::Semantic(s.clone())))
-                    ._elog();
-                log::debug!("Click triggered: @{s}");
-            }
-            _ => {}
-        }
-        *self = Click::None
-    }
-}
-
-pub(crate) fn find_interaction<T>(setting: &[(T, String)], x: u16) -> Option<String>
-where
-    T: Copy + Into<u16>,
-{
-    setting
-        .iter()
-        .rev()
-        .find(|(start, _)| x >= (*start).into())
-        .map(|(_, action)| action.clone())
-        .filter(|action| !action.is_empty())
-}
 
 #[cfg(feature = "image")]
 fn collect_image_cells(buf: &ratatui::buffer::Buffer, area: Rect, out: &mut Vec<(u16, u16)>) {
@@ -1638,7 +1328,7 @@ mod test {
     use std::sync::atomic::AtomicUsize;
     use std::sync::{Arc, Mutex};
 
-    fn rect(width: u16, height: u16) -> Rect {
+    pub(super) fn rect(width: u16, height: u16) -> Rect {
         Rect {
             x: 0,
             y: 0,
@@ -1647,14 +1337,16 @@ mod test {
         }
     }
 
-    fn setup(config: RenderConfig) -> (UI, PickerUI<&'static str, ()>, State, DisplayUI) {
+    pub(super) fn setup(
+        config: RenderConfig,
+    ) -> (UI, PickerUI<&'static str, ()>, State, DisplayUI) {
         let worker = Worker::<&'static str, ()>::new_single_column();
         let (ui, picker) = UI::new_offline(config, worker);
         (ui, picker, State::new(), DisplayUI::default())
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn layout_of(
+    pub(super) fn layout_of(
         ui: &mut UI,
         picker: &mut PickerUI<&'static str, ()>,
         state: &mut State,
@@ -2361,108 +2053,6 @@ mod test {
             emitted.contains("\x1b[3;6H ") && emitted.contains("\x1b[4;6H "),
             "expected explicit space writes over covered sixel cells, got: {emitted:?}"
         );
-    }
-
-    #[test]
-    fn overlay_allow_mouse_controls_mouse_scroll() {
-        use crate::config::{OverlayConfig, OverlayLayoutSettings};
-        use crate::nucleo::injector::Injector;
-        use crate::ui::{Overlay, OverlayEffect};
-        use tokio::sync::mpsc;
-
-        struct StubOverlay {
-            allow: Option<bool>,
-            actions: Arc<Mutex<Vec<Action<NullActionExt>>>>,
-        }
-
-        impl Overlay<NullActionExt, &'static str, ()> for StubOverlay {
-            fn allow_mouse(&self) -> Option<bool> {
-                self.allow
-            }
-
-            fn handle_input(
-                &mut self,
-                _c: char,
-                _state: &mut MMState<'_, &'static str, ()>,
-            ) -> OverlayEffect {
-                OverlayEffect::None
-            }
-
-            fn handle_action(
-                &mut self,
-                action: &Action<NullActionExt>,
-                _state: &mut MMState<'_, &'static str, ()>,
-            ) -> OverlayEffect {
-                self.actions.lock().unwrap().push(action.clone());
-                OverlayEffect::None
-            }
-
-            fn draw(&mut self, _frame: &mut Frame) {}
-
-            fn area(&mut self, _ui_area: &Rect, _layout: &OverlayLayoutSettings) {}
-        }
-
-        fn run_case(allow: Option<bool>) -> (Vec<Action<NullActionExt>>, u32) {
-            let (controller_tx, _controller_rx) = mpsc::unbounded_channel();
-            let area = rect(80, 24);
-            let pos = Position::new(10, 10);
-
-            let mut worker = Worker::<&'static str, ()>::new_single_column();
-            worker.injector().push("a").unwrap();
-            worker.injector().push("b").unwrap();
-            worker.nucleo.tick(10);
-
-            let (mut ui, mut picker) = UI::new_offline(RenderConfig::default(), worker);
-            let mut state = State::new();
-            let mut footer = DisplayUI::default();
-            let mut preview = None;
-            let layout = layout_of(&mut ui, &mut picker, &mut state, &mut footer, None, area);
-            picker.results.update_table(
-                &mut picker.worker,
-                &picker.selector,
-                &mut crate::matcher::matcher(),
-            );
-            picker.results.cursor_jump(0);
-
-            let actions = Arc::new(Mutex::new(Vec::new()));
-            let mut overlay_ui = OverlayUI::new(
-                vec![Box::new(StubOverlay {
-                    allow,
-                    actions: Arc::clone(&actions),
-                })
-                    as Box<dyn Overlay<NullActionExt, &'static str, ()>>]
-                .into_boxed_slice(),
-                OverlayConfig::default(),
-            );
-
-            let mut dispatcher = state.dispatcher(
-                &mut ui,
-                &mut picker,
-                &mut footer,
-                &mut preview,
-                &controller_tx,
-            );
-            overlay_ui.enable(0, &area, &mut dispatcher);
-
-            for kind in [
-                MouseEventKind::ScrollDown,
-                MouseEventKind::ScrollUp,
-                MouseEventKind::ScrollDown,
-                MouseEventKind::ScrollLeft,
-            ] {
-                handle_mouse_scroll(kind, pos, layout, &mut dispatcher, Some(&mut overlay_ui));
-            }
-
-            let recorded = actions.lock().unwrap().clone();
-            (recorded, picker.results.index())
-        }
-
-        assert_eq!(
-            run_case(None),
-            (vec![Action::Down(1), Action::Up(1), Action::Down(1)], 0)
-        );
-        assert_eq!(run_case(Some(false)), (vec![], 0));
-        assert_eq!(run_case(Some(true)), (vec![], 1));
     }
 }
 

@@ -12,6 +12,8 @@ use crate::{
 };
 use ratatui::layout::Position;
 
+use super::Click;
+
 // --------------------------------------------------------------------
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
@@ -38,6 +40,7 @@ pub struct State {
     pub(crate) preview_visible: bool,
     pub(crate) layout: Layout,
     pub(crate) dragging: Option<Result<(Position, usize), Position>>,
+    pub(crate) click: Option<Click>,
     pub(crate) overlay_index: Option<usize>,
     /// ran, synced, stopped.
     /// All start false.
@@ -112,6 +115,7 @@ impl State {
             stashed_preview_visibility: None,
             layout: Layout::default(),
             dragging: None,
+            click: None,
             overlay_index: None,
 
             input: String::new(),
@@ -152,6 +156,16 @@ impl State {
 
     pub fn insert(&mut self, event: Event) {
         self.events.insert(event);
+    }
+
+    /// The click resolved most recently, available to handlers for
+    /// [`crate::message::Event::Clicked`].
+    pub fn click(&self) -> Option<&Click> {
+        self.click.as_ref()
+    }
+
+    pub(crate) fn set_click(&mut self, click: Click) {
+        self.click = Some(click);
     }
 
     pub fn overlay_index(&self) -> Option<usize> {
@@ -344,6 +358,7 @@ impl State {
 
     pub(crate) fn reset(&mut self) {
         self.events.clear();
+        self.click = None;
     }
 
     pub fn events(&mut self) -> Event {

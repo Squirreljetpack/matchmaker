@@ -1,3 +1,13 @@
+## [0.2.2] - 2026-11-30
+
+### 🚀 Features
+
+- *(ui)* Unify mouse clicks behind Clicked event
+
+### 🐛 Bug Fixes
+
+- *(tui)* Skip kitty/sixel probe on Apple_Terminal and non-auto protocols
+
 ## [0.2.1] - 2026-11-28
 
 ### 🐛 Bug Fixes

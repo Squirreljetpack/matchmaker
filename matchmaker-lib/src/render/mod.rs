@@ -702,7 +702,6 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                         &controller_tx,
                                     ),
                                 );
-                                tui.flush();
                             };
                         }
                         Action::Custom(e) => {

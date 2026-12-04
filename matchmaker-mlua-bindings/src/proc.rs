@@ -6,6 +6,13 @@ use std::process::{Command, Stdio};
 use cba::broc::CommandExt;
 use mlua::{ExternalResult, Lua, Table};
 
+#[derive(Clone, Copy)]
+enum StdioMode {
+    Piped,
+    Inherit,
+    Tty,
+}
+
 /// Create the `proc` module table.
 pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
     let t = lua.create_table()?;
@@ -22,14 +29,43 @@ pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
                 Some(opts) => opts.get::<Option<String>>("stdin")?,
                 None => None,
             };
+            let stdio_mode = match opts.as_ref() {
+                Some(opts) => match opts.get::<Option<String>>("stdio")?.as_deref() {
+                    None | Some("piped") => StdioMode::Piped,
+                    Some("inherit") => StdioMode::Inherit,
+                    Some("tty") => StdioMode::Tty,
+                    Some(other) => {
+                        return Err(mlua::Error::RuntimeError(format!(
+                            "unknown stdio mode '{other}' (expected \"piped\", \"inherit\", or \"tty\")"
+                        )));
+                    }
+                },
+                None => StdioMode::Piped,
+            };
 
             if stdin_data.is_some() {
                 cmd.stdin(Stdio::piped());
             } else {
-                cmd.stdin(Stdio::null());
+                cmd.stdin(match stdio_mode {
+                    StdioMode::Piped => Stdio::null(),
+                    StdioMode::Inherit => Stdio::inherit(),
+                    StdioMode::Tty => cba::broc::tty_or_inherit(),
+                });
             }
-            cmd.stdout(Stdio::piped());
-            cmd.stderr(Stdio::piped());
+            match stdio_mode {
+                StdioMode::Piped => {
+                    cmd.stdout(Stdio::piped());
+                    cmd.stderr(Stdio::piped());
+                }
+                StdioMode::Inherit => {
+                    cmd.stdout(Stdio::inherit());
+                    cmd.stderr(Stdio::inherit());
+                }
+                StdioMode::Tty => {
+                    cmd.stdout(cba::broc::tty_or_inherit());
+                    cmd.stderr(cba::broc::tty_or_inherit());
+                }
+            }
 
             let mut child = cmd
                 .spawn()
@@ -47,22 +83,35 @@ pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
                 })
             });
 
-            let output = child.wait_with_output().into_lua_err()?;
-            if let Some(writer) = writer {
-                let _ = writer.join();
-            }
-
             let res = lua.create_table()?;
-            res.set("ok", output.status.success())?;
-            res.set("code", output.status.code().unwrap_or(-1))?;
-            res.set(
-                "stdout",
-                String::from_utf8_lossy(&output.stdout).into_owned(),
-            )?;
-            res.set(
-                "stderr",
-                String::from_utf8_lossy(&output.stderr).into_owned(),
-            )?;
+            match stdio_mode {
+                StdioMode::Inherit | StdioMode::Tty => {
+                    let status = child.wait().into_lua_err()?;
+                    if let Some(writer) = writer {
+                        let _ = writer.join();
+                    }
+                    res.set("ok", status.success())?;
+                    res.set("code", status.code().unwrap_or(-1))?;
+                    res.set("stdout", "")?;
+                    res.set("stderr", "")?;
+                }
+                StdioMode::Piped => {
+                    let output = child.wait_with_output().into_lua_err()?;
+                    if let Some(writer) = writer {
+                        let _ = writer.join();
+                    }
+                    res.set("ok", output.status.success())?;
+                    res.set("code", output.status.code().unwrap_or(-1))?;
+                    res.set(
+                        "stdout",
+                        String::from_utf8_lossy(&output.stdout).into_owned(),
+                    )?;
+                    res.set(
+                        "stderr",
+                        String::from_utf8_lossy(&output.stderr).into_owned(),
+                    )?;
+                }
+            }
 
             Ok(res)
         },

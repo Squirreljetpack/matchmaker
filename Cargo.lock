@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-lib"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ansi-to-tui",
  "anyhow",
@@ -1664,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-mlua-bindings"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "cli_boilerplate_automation",
  "fastrand",

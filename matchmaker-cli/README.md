@@ -45,7 +45,7 @@ It takes inspiration from [fzf](https://github.com/junegunn/fzf) in features and
 ## Installation
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Squirreljetpack/matchmaker/main/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Squirreljetpack/matchmaker/main/install.sh | sh
 ```
 
 ```powershell

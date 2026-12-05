@@ -1,3 +1,13 @@
+## [0.2.3] - 2026-12-05
+
+### 🚀 Features
+
+- *(mlua)* Support stdio = "inherit" and "tty" in proc.run
+
+### 🐛 Bug Fixes
+
+- Remove unnecessary flush
+
 ## [0.2.2] - 2026-11-30
 
 ### 🚀 Features

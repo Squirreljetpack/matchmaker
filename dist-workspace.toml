@@ -4,7 +4,7 @@ members = ["cargo:."]
 # Config for 'dist'
 [dist]
 # The preferred dist version to use in CI (Cargo.toml SemVer syntax)
-cargo-dist-version = "0.32.0"
+cargo-dist-version = "0.34.0"
 github-build-setup = "../build-setup.yml"
 # CI backends to support
 ci = "github"
@@ -25,7 +25,7 @@ targets = [
 # A namespace to use when publishing this package to the npm registry
 npm-scope = "@squirreljetpack"
 # Path that installers should place binaries in
-install-path = "CARGO_HOME"
+install-path = ["$XDG_BIN_HOME/", "$CARGO_HOME/bin", "~/.cargo/bin"]
 # Publish jobs to run in CI
 publish-jobs = ["homebrew", "./npm-publish"]
 # Whether to install an updater program

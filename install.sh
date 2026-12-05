@@ -3,12 +3,13 @@
 # matchmaker installation script
 #
 
-set -e
+set -eu
 
 REPO="Squirreljetpack/matchmaker"
+APP_NAME="matchmaker-cli"
 BINARY_BASE_NAME="mm"
-INSTALL_DIR_CARGO="$HOME/.cargo/bin"
-INSTALL_DIR_LOCAL="$HOME/.local/bin"
+MIN_GLIBC_MAJOR=2
+MIN_GLIBC_MINOR=39
 
 # Colors
 RED='\033[0;31m'
@@ -18,125 +19,184 @@ NC='\033[0m'
 
 error() { printf "%bError: %s%b\n" "${RED}" "$1" "${NC}" >&2; exit 1; }
 info() { printf "%b%s%b\n" "${GREEN}" "$1" "${NC}"; }
-warn() { printf "%bWarning: %s%b\n" "${YELLOW}" "$1" "${NC}"; }
+warn() { printf "%bWarning: %s%b\n" "${YELLOW}" "$1" "${NC}" >&2; }
 
 detect_os() {
     case "$(uname -s)" in
         Linux*) echo "linux" ;;
         Darwin*) echo "mac" ;;
-        CYGWIN*|MINGW*|MSYS*) echo "windows" ;;
+        CYGWIN*|MINGW*|MSYS*) error "On Windows, use the PowerShell installer: https://github.com/$REPO/releases/latest/download/${APP_NAME}-installer.ps1" ;;
         *) error "Unsupported OS: $(uname -s)" ;;
     esac
 }
 
 detect_arch() {
-    case "$(uname -m)" in
+    _arch="$(uname -m)"
+    # Detect Apple Silicon running under Rosetta 2
+    if [ "$OS" = "mac" ] && [ "$_arch" = "x86_64" ]; then
+        if sysctl -n hw.optional.arm64 2>/dev/null | grep -qx '1'; then
+            _arch="aarch64"
+        fi
+    fi
+    case "$_arch" in
         x86_64|amd64) echo "x86_64" ;;
         arm64|aarch64) echo "aarch64" ;;
-        *) echo "x86_64" ;; # Default to x86_64 if unknown
+        *) error "Unsupported architecture: $_arch" ;;
     esac
+}
+
+detect_libc() {
+    if getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+        echo "gnu"
+        return
+    fi
+    if ldd --version 2>&1 | grep -qi 'musl'; then
+        echo "musl"
+        return
+    fi
+    if ldd --version 2>&1 | grep -qi -e 'glibc' -e 'gnu libc'; then
+        echo "gnu"
+        return
+    fi
+    _test_bin="$(command -v ls 2>/dev/null || command -v sh 2>/dev/null || true)"
+    if [ -n "$_test_bin" ] && ldd "$_test_bin" 2>&1 | grep -qi 'musl'; then
+        echo "musl"
+        return
+    fi
+    if ls /lib/ld-musl* /lib64/ld-musl* >/dev/null 2>&1; then
+        echo "musl"
+        return
+    fi
+    echo "gnu"
+}
+
+check_glibc() {
+    _ver="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $NF}' || true)"
+    if [ -z "$_ver" ]; then
+        _ver="$(ldd --version 2>&1 | awk 'NR==1 {print $NF}' || true)"
+    fi
+    _major="$(printf '%s' "$_ver" | awk -F. '{print $1}' | tr -cd '0-9')"
+    _minor="$(printf '%s' "$_ver" | awk -F. '{print $2}' | tr -cd '0-9')"
+    if [ -z "$_major" ] || [ -z "$_minor" ]; then
+        return 1
+    fi
+    if [ "$_major" -gt "$1" ] || { [ "$_major" -eq "$1" ] && [ "$_minor" -ge "$2" ]; }; then
+        return 0
+    fi
+    return 1
 }
 
 get_install_dir() {
-    # 1. Cargo priority
+    # 1. Explicit override
+    if [ -n "${INSTALL_DIR:-}" ]; then
+        echo "$INSTALL_DIR"
+        return
+    fi
+
+    # 2. XDG_BIN_HOME
+    if [ -n "${XDG_BIN_HOME:-}" ]; then
+        echo "$XDG_BIN_HOME"
+        return
+    fi
+
+    # 3. Cargo bin (only if already in PATH)
+    _cargo_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
     case ":$PATH:" in
-        *":$INSTALL_DIR_CARGO:"*) echo "$INSTALL_DIR_CARGO"; return ;;
+        *":$_cargo_bin:"*) echo "$_cargo_bin"; return ;;
     esac
 
-    # 2. Local bin priority
-    if [ -d "$INSTALL_DIR_LOCAL" ] || mkdir -p "$INSTALL_DIR_LOCAL" 2>/dev/null; then
-        echo "$INSTALL_DIR_LOCAL"
-    # 3. Windows-specific fallback
-	elif [ "$OS" = "windows" ]; then
-		_win_appdata="${LOCALAPPDATA:-}"
-		[ -z "$_win_appdata" ] && error "LOCALAPPDATA not set"
+    # 4. Local bin
+    if [ -d "$HOME/.local/bin" ] || mkdir -p "$HOME/.local/bin" 2>/dev/null; then
+        echo "$HOME/.local/bin"
+        return
+    fi
 
-		_win_path="$_win_appdata/Programs/matchmaker"
-		mkdir -p "$_win_path" || error "Could not create $_win_path"
-
-		echo "$_win_path"
-	fi
+    # 5. System fallback
+    echo "/usr/local/bin"
 }
 
-get_latest_release() {
-    _url="https://api.github.com/repos/$REPO/releases/latest"
-    _version=$(curl -fsSL "$_url" | grep '"tag_name":' | sed 's/.*"tag_name": "//;s/".*//')
-    [ -z "$_version" ] && error "Failed to fetch latest release version"
-    echo "$_version"
+select_asset() {
+    case "$OS:$ARCH" in
+        mac:aarch64)     echo "${APP_NAME}-aarch64-apple-darwin.tar.xz" ;;
+        mac:x86_64)      echo "${APP_NAME}-x86_64-apple-darwin.tar.xz" ;;
+        linux:aarch64)
+            if [ "$LIBC" = "musl" ]; then
+                error "No musl build available for linux (aarch64)"
+            fi
+            if ! check_glibc "$MIN_GLIBC_MAJOR" "$MIN_GLIBC_MINOR"; then
+                error "System glibc is older than ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR} and no aarch64 musl build is available"
+            fi
+            echo "${APP_NAME}-aarch64-unknown-linux-gnu.tar.xz"
+            ;;
+        linux:x86_64)
+            _libc="$LIBC"
+            if [ "$_libc" = "gnu" ] && ! check_glibc "$MIN_GLIBC_MAJOR" "$MIN_GLIBC_MINOR"; then
+                warn "System glibc is older than ${MIN_GLIBC_MAJOR}.${MIN_GLIBC_MINOR}; falling back to musl build"
+                _libc="musl"
+            fi
+            echo "${APP_NAME}-x86_64-unknown-linux-${_libc}.tar.xz"
+            ;;
+        *)
+            error "No prebuilt binary available for $OS ($ARCH)"
+            ;;
+    esac
 }
 
 main() {
-    OS=$(detect_os)
-    ARCH=$(detect_arch)
+    OS="$(detect_os)"
+    ARCH="$(detect_arch)"
     BINARY_NAME="$BINARY_BASE_NAME"
-    [ "$OS" = "windows" ] && BINARY_NAME="${BINARY_BASE_NAME}.exe"
 
-    info "Detected OS: $OS ($ARCH)"
-    INSTALL_DIR=$(get_install_dir)
-    VERSION=$(get_latest_release)
-
-    # Asset Naming Logic
-    # Based on 0.0.37 release naming convention: matchmaker-cli-<arch>-<os>.<ext>
-    if [ "$OS" = "windows" ]; then
-        ASSET_NAME="matchmaker-cli-x86_64-pc-windows-msvc.zip"
-    elif [ "$OS" = "mac" ]; then
-        if [ "$ARCH" = "aarch64" ]; then
-            ASSET_NAME="matchmaker-cli-aarch64-apple-darwin.tar.xz"
-        else
-            ASSET_NAME="matchmaker-cli-x86_64-apple-darwin.tar.xz"
-        fi
+    LIBC=""
+    if [ "$OS" = "linux" ]; then
+        LIBC="$(detect_libc)"
+        info "Detected OS: $OS ($ARCH, $LIBC)"
     else
-        # Linux: default to musl for portability
-        if [ "$ARCH" = "aarch64" ]; then
-            ASSET_NAME="matchmaker-cli-aarch64-unknown-linux-musl.tar.xz"
-        else
-            ASSET_NAME="matchmaker-cli-x86_64-unknown-linux-musl.tar.xz"
-        fi
+        info "Detected OS: $OS ($ARCH)"
     fi
 
-    DOWNLOAD_URL="https://github.com/$REPO/releases/download/$VERSION/$ASSET_NAME"
+    INSTALL_DIR="$(get_install_dir)"
+    ASSET_NAME="$(select_asset)"
 
-    TEMP_DIR=$(mktemp -d 2>/dev/null || mktemp -d -t 'mm')
-    trap 'rm -rf "$TEMP_DIR"' 0  # POSIX trap on exit 0
+    if [ -n "${VERSION:-}" ]; then
+        DOWNLOAD_URL="https://github.com/$REPO/releases/download/$VERSION/$ASSET_NAME"
+    else
+        DOWNLOAD_URL="https://github.com/$REPO/releases/latest/download/$ASSET_NAME"
+    fi
+
+    TEMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t "$APP_NAME")"
+    trap 'rm -rf "$TEMP_DIR"' EXIT INT TERM
 
     info "Downloading $ASSET_NAME..."
-    curl -fsSL "$DOWNLOAD_URL" -o "$TEMP_DIR/$ASSET_NAME" || error "Download failed. The asset might not exist for this architecture/version."
+    curl --proto '=https' --tlsv1.2 -fsSL "$DOWNLOAD_URL" -o "$TEMP_DIR/$ASSET_NAME" \
+        || error "Download failed. The asset might not exist for this architecture/version."
 
-    # Extraction
     info "Extracting $ASSET_NAME..."
     case "$ASSET_NAME" in
-        *.zip)
-            if command -v unzip >/dev/null 2>&1; then
-                unzip -q "$TEMP_DIR/$ASSET_NAME" -d "$TEMP_DIR"
-            else
-                tar -xf "$TEMP_DIR/$ASSET_NAME" -C "$TEMP_DIR"
-            fi
-            ;;
-        *.tar.xz)
-            tar -xJf "$TEMP_DIR/$ASSET_NAME" -C "$TEMP_DIR"
-            ;;
-        *)
-            tar -xzf "$TEMP_DIR/$ASSET_NAME" -C "$TEMP_DIR"
-            ;;
+        *.tar.xz) tar -xJf "$TEMP_DIR/$ASSET_NAME" -C "$TEMP_DIR" ;;
+        *)        tar -xzf "$TEMP_DIR/$ASSET_NAME" -C "$TEMP_DIR" ;;
     esac
 
-    # Smart Sudo: Only use on Unix if write-access is denied
-    SUDO=""
-    if [ ! -w "$INSTALL_DIR" ]; then
-        if [ "$OS" = "windows" ]; then
-            error "No write permission for $INSTALL_DIR. Please run as Administrator."
-        else
-            warn "No write permission. Attempting sudo..."
-            SUDO="sudo"
-        fi
-    fi
-
-    FOUND_BIN=$(find "$TEMP_DIR" -name "$BINARY_NAME" -type f | head -n 1)
+    FOUND_BIN="$(find "$TEMP_DIR" -name "$BINARY_NAME" -type f | head -n 1)"
     [ -z "$FOUND_BIN" ] && error "Binary $BINARY_NAME not found in archive"
 
-    $SUDO rm -f "$INSTALL_DIR/$BINARY_NAME"
-    $SUDO mv "$FOUND_BIN" "$INSTALL_DIR/"
-    $SUDO chmod +x "$INSTALL_DIR/$BINARY_NAME"
+    # Ensure install directory exists and determine whether sudo is needed
+    SUDO=""
+    if [ ! -d "$INSTALL_DIR" ]; then
+        if ! mkdir -p "$INSTALL_DIR" 2>/dev/null; then
+            warn "No write permission to create $INSTALL_DIR. Attempting sudo..."
+            SUDO="sudo"
+            $SUDO mkdir -p "$INSTALL_DIR"
+        fi
+    elif [ ! -w "$INSTALL_DIR" ]; then
+        warn "No write permission for $INSTALL_DIR. Attempting sudo..."
+        SUDO="sudo"
+    fi
+
+    TMP_TARGET="$INSTALL_DIR/.${BINARY_NAME}.tmp.$$"
+    $SUDO cp "$FOUND_BIN" "$TMP_TARGET"
+    $SUDO chmod +x "$TMP_TARGET"
+    $SUDO mv -f "$TMP_TARGET" "$INSTALL_DIR/$BINARY_NAME"
 
     info "Successfully installed to $INSTALL_DIR/$BINARY_NAME"
 

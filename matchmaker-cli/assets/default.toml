@@ -23,7 +23,9 @@ names = ["file"]
 
 [start.command]
 command = '''
-    if command -v fd >/dev/null 2>&1; then
+    if command -v fdfind >/dev/null 2>&1; then
+        fdfind --strip-cwd-prefix --print0
+    elif command -v fd >/dev/null 2>&1; then
         fd --strip-cwd-prefix --print0
     else
         find . -print0

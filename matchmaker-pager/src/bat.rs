@@ -83,7 +83,10 @@ pub fn spawn_bat(
     opts: Vec<String>,
     path: Option<&Path>,
 ) -> io::Result<(Child, ChildStdin, ChildStdout)> {
-    let mut cmd = Command::new("bat");
+    // `batcat` is the name Debian and Ubuntu ship.
+    let program = cba::broc::has_any(&["batcat", "bat"])
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "bat/batcat not found on PATH"))?;
+    let mut cmd = Command::new(program);
     cmd.args(&opts).stdin(Stdio::piped()).stdout(Stdio::piped());
     if let Some(path) = path {
         cmd.arg("--").arg(path);

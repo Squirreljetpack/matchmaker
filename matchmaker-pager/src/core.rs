@@ -1,7 +1,6 @@
 //! Pager setup and the entry points that page text or a child process.
 
 use std::{
-    ffi::OsString,
     fs::File,
     io::{self, BufRead, BufReader, Cursor, Read, Write},
     path::{Path, PathBuf},
@@ -257,12 +256,13 @@ pub(crate) fn minus_stream_child(
 /// more`. The pager displays on the controlling tty (`/dev/tty` when
 /// available) so a redirected stdout is not polluted with pager UI.
 pub fn external_pager(stdout: ChildStdout, child: Child) {
-    let Some(pager_path) = resolve_pager() else {
+    let Some(mut cmd) = resolve_pager() else {
         log::error!("no pager found (set MM_PAGER or $PAGER)");
         return;
     };
+    let desc = format!("{cmd:?}");
 
-    let mut pager = match Command::new(pager_path.clone())
+    let mut pager = match cmd
         .stdin(Stdio::from(stdout))
         .stdout(tty_or_inherit())
         .env("PG_FORCE_TTY", "true")
@@ -270,13 +270,13 @@ pub fn external_pager(stdout: ChildStdout, child: Child) {
     {
         Ok(pager) => pager,
         Err(e) => {
-            log::error!("failed to spawn pager {pager_path:?}: {e}");
+            log::error!("failed to spawn pager {desc}: {e}");
             return;
         }
     };
     match pager.wait() {
-        Ok(status) => info!("pager {pager_path:?} exited with {status}"),
-        Err(e) => log::error!("failed waiting for pager {pager_path:?}: {e}"),
+        Ok(status) => info!("pager {desc} exited with {status}"),
+        Err(e) => log::error!("failed waiting for pager {desc}: {e}"),
     }
     // The child likely SIGPIPEd once the pager finished; reap it.
     wait_with_timeout(child, Duration::from_secs(5));
@@ -489,7 +489,7 @@ fn pipe_through_bat(
     path: Option<&Path>,
     bat: Option<Vec<String>>,
 ) -> (Option<Child>, Box<dyn Read + Send>) {
-    let Some(opts) = bat.filter(|_| cba::broc::has("bat")) else {
+    let Some(opts) = bat.filter(|_| cba::broc::has_any(&["batcat", "bat"]).is_some()) else {
         return (None, source);
     };
     match spawn_bat(opts, path) {
@@ -714,12 +714,13 @@ fn install_exit_hooks(
 
 /// Feed static text to the external pager on the controlling tty.
 pub fn external_text(text: &str) {
-    let Some(pager_path) = resolve_pager() else {
+    let Some(mut cmd) = resolve_pager() else {
         log::error!("no pager found (set MM_PAGER or $PAGER)");
         return;
     };
+    let desc = format!("{cmd:?}");
 
-    let mut pager = match Command::new(pager_path.clone())
+    let mut pager = match cmd
         .stdin(Stdio::piped())
         .stdout(tty_or_inherit())
         .env("PG_FORCE_TTY", "true")
@@ -727,7 +728,7 @@ pub fn external_text(text: &str) {
     {
         Ok(pager) => pager,
         Err(e) => {
-            log::error!("failed to spawn pager {pager_path:?}: {e}");
+            log::error!("failed to spawn pager {desc}: {e}");
             return;
         }
     };
@@ -736,22 +737,26 @@ pub fn external_text(text: &str) {
         let _ = stdin.flush();
     }
     match pager.wait() {
-        Ok(status) => info!("pager {pager_path:?} exited with {status}"),
-        Err(e) => log::error!("failed waiting for pager {pager_path:?}: {e}"),
+        Ok(status) => info!("pager {desc} exited with {status}"),
+        Err(e) => log::error!("failed waiting for pager {desc}: {e}"),
     }
 }
 
-/// Resolve the external pager executable: `MM_PAGER` -> `$PAGER` -> `less` ->
+/// Resolve the external pager command: `MM_PAGER` -> `$PAGER` -> `less` ->
 /// `more`.
-pub fn resolve_pager() -> Option<OsString> {
+pub fn resolve_pager() -> Option<Command> {
+    use cba::broc::CommandExt;
+
     for name in ["MM_PAGER", "PAGER"] {
-        if let Some(pager) = std::env::var_os(name).filter(|p| !p.is_empty()) {
-            return Some(pager);
+        if let Some(pager) = std::env::var_os(name).filter(|p| !p.is_empty())
+            && let Some(cmd) = Command::from_cmdline(pager)
+        {
+            return Some(cmd);
         }
     }
     for name in ["less", "more"] {
         if let Ok(path) = which::which(name) {
-            return Some(path.into_os_string());
+            return Some(Command::new(path));
         }
     }
     None

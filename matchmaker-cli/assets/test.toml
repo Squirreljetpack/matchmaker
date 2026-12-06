@@ -123,7 +123,9 @@ max = 8
 
 [start]
 command = '''
-if command -v fd >/dev/null 2>&1; then
+if command -v fdfind >/dev/null 2>&1; then
+    fdfind
+elif command -v fd >/dev/null 2>&1; then
     fd
 else
     find .

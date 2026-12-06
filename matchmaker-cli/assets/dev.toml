@@ -157,6 +157,7 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 
 # Programmable
 "ctrl-l" = "ShowPreview" # page the preview fullscreen
+"ctrl-p" = "ShowPreview"
 "ctrl-shift-l" = "RunPreview"
 "ctrl-o" = "@open"
 "alt-o" = "@open_2"

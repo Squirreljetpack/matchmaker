@@ -72,6 +72,7 @@ padding = [2, 0]
 
 # Programmable
 "ctrl-l" = "ShowPreview" # page the preview fullscreen
+"ctrl-p" = "ShowPreview"
 "ctrl-shift-l" = "RunPreview"
 "ctrl-o" = "Execute(%EDITOR% {})"
 "alt-o" = "Become(%EDITOR% {})"

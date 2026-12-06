@@ -58,7 +58,7 @@ For piped stdin, `bat` is skipped unless `PG_LANG` or `PG_FILENAME` names the co
 
 ## `ShowPreview`
 
-`ShowPreview` (default binds: `F11` and `ctrl-l`) pages the current preview fullscreen using `minus`.
+`ShowPreview` (default binds: `F11`, `ctrl-p`, and `ctrl-l`) pages the current preview fullscreen using `minus`.
 The pager starts immediately: it does not wait for the preview command to
 finish, and output streams in as the command produces it. `ShowPreview(cmd)`
 pages an arbitrary template instead of the current preview command.

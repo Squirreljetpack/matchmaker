@@ -87,7 +87,6 @@ max = 120
 "down" = "Down"
 "pageup" = "HalfPageDown"
 "pagedown" = "HalfPageUp"
-"ctrl-p" = "Up(10)"
 "ctrl-n" = "Down(10)"
 "shift-up" = "PreviewUp"
 "shift-down" = "PreviewDown"
@@ -108,6 +107,7 @@ max = 120
 
 "ctrl-t" = "Execute(echo ----; read v; echo $v; echo ----)"
 "ctrl-l" = "ShowPreview"
+"ctrl-p" = "ShowPreview"
 "ctrl-o" = "Execute(micro {})"
 "alt-o" = "Become(micro {})"
 "ctrl-r" = "Reload(fd -u)"

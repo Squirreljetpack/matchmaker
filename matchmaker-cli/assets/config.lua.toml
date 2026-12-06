@@ -40,6 +40,24 @@ title_style.modifier = "UNDERLINED"
 border_type = "Plain"
 padding = [2, 0]
 
+[[preview.layout]]
+side = "right"
+percentage = 40
+min = 30
+max = 120
+
+[[preview.layout]]
+side = "top"
+percentage = 55
+min = 5
+max = 50
+
+[[preview.layout]]
+side = "right"
+percentage = 75
+min = 5
+max = 240
+
 [previewer]
 always_trigger = true
 # help.combine_keys = false

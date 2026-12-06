@@ -107,6 +107,7 @@ frame = { title = "Process Tree" }
 [[preview.layout]]
 command = "top -b -p {2} 2>/dev/null || top -pid {2}"
 frame = { title = "Resources" }
+side = "top"
 initial.tail = true
 min = 10
 max = 10

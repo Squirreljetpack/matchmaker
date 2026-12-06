@@ -262,6 +262,10 @@ impl PreviewUI {
             }
         }
         self.current_dimension = None;
+        self.offset = 0;
+        self.target = None;
+        self.attained_target = false;
+        self.jump = (false, 0);
     }
 
     // ----- config && getters ---------

@@ -747,19 +747,8 @@ pub fn external_text(text: &str) {
 pub fn resolve_pager() -> Option<Command> {
     use cba::broc::CommandExt;
 
-    for name in ["MM_PAGER", "PAGER"] {
-        if let Some(pager) = std::env::var_os(name).filter(|p| !p.is_empty())
-            && let Some(cmd) = Command::from_cmdline(pager)
-        {
-            return Some(cmd);
-        }
-    }
-    for name in ["less", "more"] {
-        if let Ok(path) = which::which(name) {
-            return Some(Command::new(path));
-        }
-    }
-    None
+    let pager = cba::broc::has_any(&["$MM_PAGER", "$PAGER", "less", "more"])?;
+    Command::from_cmdline(pager)
 }
 
 /// Wait for `child` to exit, giving up after `timeout`.

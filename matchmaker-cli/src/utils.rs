@@ -385,10 +385,6 @@ pub fn guess_clip_cmd() -> Option<(String, String)> {
     None
 }
 
-pub fn guess_pager_cmd() -> &'static str {
-    cba::broc::has_any(&["batcat", "bat", "less", "more"]).unwrap_or("cat")
-}
-
 pub fn guess_editor_cmd() -> &'static str {
     #[cfg(not(windows))]
     {

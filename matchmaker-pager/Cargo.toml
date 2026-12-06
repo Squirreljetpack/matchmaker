@@ -20,7 +20,6 @@ log = "0.4"
 notify = { version = "8.2.0", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 toml = "1.1"
-which = "8.0"
 
 base64 = { version = "0.23.1", optional = true }
 minus = { package = "matchmaker-minus", version = "5.*", features = ["dynamic_output", "search"], optional = true }

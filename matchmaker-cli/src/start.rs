@@ -16,7 +16,7 @@ use crate::{
     paths::{canonicalize, default_config_path, last_key_path},
     register::MMExt,
     sort::init_mm_sort,
-    utils::{guess_editor_cmd, guess_pager_cmd},
+    utils::guess_editor_cmd,
 };
 
 use cba::{
@@ -481,11 +481,6 @@ pub fn process_envs(mut envs: HashMap<String, EnvValue>) -> HashMap<String, Stri
     //         }
     //     }
     // }
-
-    if !envs.contains_key("PAGER") && std::env::var("PAGER").ok().is_none_or(|x| x.is_empty()) {
-        let ev = EnvValue::new(guess_pager_cmd());
-        envs.insert("PAGER".to_string(), ev);
-    }
 
     if !envs.contains_key("EDITOR") && std::env::var("EDITOR").ok().is_none_or(|x| x.is_empty()) {
         let ev = EnvValue::new(guess_editor_cmd());

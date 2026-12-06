@@ -52,12 +52,6 @@ always_trigger = true
 [start]
 skip_invalid_lines = true # set false to error on encountering invalid utf-8
 
-[envs]
-# CLIPcmd = # Leave blank to auto-determine
-# PASTEcmd = # Leave blank to auto-determine
-# PAGER = # Leave blank to auto-determine
-# EDITOR = # Leave blank to auto-determine
-
 # --- Binds ---
 [binds]
 # Essentia

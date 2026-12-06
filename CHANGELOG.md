@@ -1,3 +1,14 @@
+## [0.2.6] - 2026-12-06
+
+### 🐛 Bug Fixes
+
+- *(config)* Redefine default preview layout slots in the base config
+- *(preview)* Resets the scroll when switching layouts
+
+### 🚜 Refactoring
+
+- *(pager)* The external pager is resolved through `has_any` (`$MM_PAGER`, `$PAGER`, `less`, `more`), and the CLI no longer autofills `PAGER` into command environments
+
 ## [0.2.4] - 2026-12-06
 
 ### 🚀 Features

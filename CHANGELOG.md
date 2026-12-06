@@ -1,3 +1,14 @@
+## [0.2.4] - 2026-12-06
+
+### 🚀 Features
+
+- *(binds)* `ShowPreview` is bound to `ctrl-p` alongside `ctrl-l` and `F11`
+
+### 🐛 Bug Fixes
+
+- *(bat)* Fall back to `batcat` and `fdfind` on Debian and Ubuntu, where the binaries are renamed
+- *(pager)* `MM_PAGER` and `$PAGER` are parsed as command lines, so values like `less -R` work
+
 ## [0.2.3] - 2026-12-05
 
 ### 🚀 Features

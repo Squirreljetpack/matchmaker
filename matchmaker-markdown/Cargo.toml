@@ -15,7 +15,7 @@ serde = ["dep:serde"]
 mermaid-text = { version = "0.58", optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 ratatui = { version = "0.30", default-features = false, optional = true }
-serde = { version = "1.0", features = ["derive"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 unicode-width = "0.2"
 
 [lints]

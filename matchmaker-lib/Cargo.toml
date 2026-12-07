@@ -14,49 +14,46 @@ cli_boilerplate_automation = { version = "0.*", features = ["serde", "bring"] }
 matchmaker-partial = { workspace = true, optional = true }
 matchmaker-partial-macros = { workspace = true, default-features = false }
 
-ansi-to-tui = "8.0.1"
-ratatui = { version = "0.30.2", features = ["serde", "crossterm", "unstable-rendered-line-info"] }
-ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"], optional = true }
+ansi-to-tui = "9"
+ratatui = { version = "0.30", features = ["serde", "crossterm", "unstable-rendered-line-info"] }
+ratatui-image = { version = "12", default-features = false, features = ["crossterm"], optional = true }
 
-unicode-segmentation = "1.13.3"
-unicode-width = "^0.2.2"
+unicode-segmentation = "1"
+unicode-width = "0.2"
 
-anyhow = "1.0.104"
-arc-swap = "1.9.2"
-arrayvec = "0.7.8"
-atoi = "3.1.0"
-atty = "0.2.14"
-bitflags = "2.13.1"
+anyhow = "1"
+arc-swap = "1"
+arrayvec = "0.7"
+atoi = "3"
+atty = "0.2"
+bitflags = "2"
 bitflags-derive = "0.0.5"
-boxcar = "0.2.14"
-crokey = "1.5.0"
-crossterm = { version = "0.29.0", features = ["event-stream", "serde", "use-dev-tty"] }
-easy-ext = "1.0.3"
-futures = "0.3.33"
+boxcar = "0.2"
+crokey = "1"
+crossterm = { version = "0.29", features = ["event-stream", "serde", "use-dev-tty"] }
+easy-ext = "1"
+futures = "0.3"
 image = { version = "0.25", default-features = false, optional = true }
-indexmap = { version = "2.14.0", features = ["serde"] }
-log = "0.4.33"
-mio = "1.2.2"
+indexmap = { version = "2", features = ["serde"] }
+log = "0.4"
+mio = "1"
 # nix = { version = "0.30.1", features = ["term"] }
 nucleo = { workspace = true }
 # rayon = "1.11.0"
-regex = "1.13.1"
-resvg = { version = "0.49", default-features = false, optional = true }
-serde = { version = "1.0.229", features = ["derive"] }
-strum = "0.28.0"
-strum_macros = "0.28.0"
-thiserror = "2.0.19"
-tokio = { version = "1.53.1", features = ["full"] }
+regex = "1"
+resvg = { version = "0.50", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"] }
+strum = "0.28"
+strum_macros = "0.28"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31.3", features = ["fs", "poll", "signal", "term"] }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = "0.61.2"
+nix = { version = "0.32", features = ["fs", "poll", "signal", "term"] }
 
 [dev-dependencies]
-env_logger = "0.11.11"
-toml = "1.1"
+env_logger = "0.11"
+toml = "1"
 
 [features]
 default = []

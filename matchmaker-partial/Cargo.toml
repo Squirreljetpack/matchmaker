@@ -7,13 +7,13 @@ repository = "https://github.com/Squirreljetpack/matchmaker"
 description = "Support for partial updates and configuration in matchmaker"
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
-thiserror = "2.0"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
 
 [dev-dependencies]
-indexmap = { version = "2.14.0", features = ["serde"] }
+indexmap = { version = "2", features = ["serde"] }
 matchmaker-partial-macros = { path = "../matchmaker-partial-macros", features = ["partial"] }
-toml = "1.1"
+toml = "1"
 trybuild = "1"
 
 [[test]]

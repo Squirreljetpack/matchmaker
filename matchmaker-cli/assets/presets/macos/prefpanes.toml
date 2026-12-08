@@ -94,6 +94,7 @@ fi
 printf '\n\033[3m%s: %s\033[0m\n' {name} {target}
 '''
 max = 20
+min = 0
 
 [binds]
 "0,1^^@accept" = '''Become(

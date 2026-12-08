@@ -49,6 +49,21 @@ for line in r.stdout:gmatch("[^\r\n]+") do
     inject(table.concat(f, NUL))
 end''',
     '''#!lua
+local paths = {}
+for _, arg in ipairs(state.args) do paths[#paths + 1] = arg end
+if #paths == 0 then paths = { "." } end
+
+local r = proc.run("git", {
+    "log",
+    "--all",
+    "--pretty=format:%h%x00%ad%x00%s",
+    "--date=format:" .. (env.DATE_FORMAT or "%Y-%m-%d %H:%M"),
+    "--",
+    table.unpack(paths),
+})
+if not r.ok then error("git log failed: " .. r.stderr) end
+for line in r.stdout:gmatch("[^\r\n]+") do inject(line) end''',
+    '''#!lua
 local NUL = string.char(0)
 local function split_nul(s)
     local out, pos = {}, 1
@@ -81,21 +96,6 @@ for line in r.stdout:gmatch("[^\r\n]+") do
     if at then f[2] = os.date(fmt, at) end
     inject(table.concat(f, NUL))
 end''',
-    '''#!lua
-local paths = {}
-for _, arg in ipairs(state.args) do paths[#paths + 1] = arg end
-if #paths == 0 then paths = { "." } end
-
-local r = proc.run("git", {
-    "log",
-    "--all",
-    "--pretty=format:%h%x00%ad%x00%s",
-    "--date=format:" .. (env.DATE_FORMAT or "%Y-%m-%d %H:%M"),
-    "--",
-    table.unpack(paths),
-})
-if not r.ok then error("git log failed: " .. r.stderr) end
-for line in r.stdout:gmatch("[^\r\n]+") do inject(line) end''',
 ]
 output_template = '{=ref}'
 
@@ -220,7 +220,7 @@ Write-Output ('─' * [Math]::Max([int]$env:COLUMNS, 1))
 
 # --- Scripts ---
 "Reloaded" = '''Transform(#!lua
-local HEADERS = { "[history]", "[stash]", "[all_refs]", "[reachable]" }
+local HEADERS = { "[history]", "[stash]", "[reachable]", "[all_refs]" }
 local index = tonumber(env.MM_INDEX) or 0
 return "SetHeader(" .. HEADERS[index + 1] .. ")"
 )'''
@@ -471,7 +471,7 @@ local function check(r)
 end
 local function trimmed(r) return (r.stdout:gsub("^%s+", ""):gsub("%s+$", "")) end
 
-if index == 0 or index == 3 then
+if index == 0 or index == 2 then
     local tag_name = input.prompt("Enter tag name for " .. ref .. ":")
     if not tag_name or tag_name == "" then os.exit(100) end
 
@@ -516,7 +516,7 @@ if index == 0 or index == 3 then
 elseif index == 1 then
     local branch = input.prompt("Branch name for " .. ref .. ":")
     if branch and branch ~= "" then check(git({ "stash", "branch", branch, ref })) end
-elseif index == 2 then
+elseif index == 3 then
     local branch = input.prompt("Branch name for reflog entry " .. ref .. ":")
     if branch and branch ~= "" then check(git({ "branch", branch, ref })) end
 end
@@ -569,6 +569,11 @@ if index == 0 then
 elseif index == 1 then
     check(git({ "stash", "drop", ref }))
 elseif index == 2 then
+    if confirmed("Run aggressive GC (recompress + remove old unreachable data)?") then
+        show(git({ "gc", "--prune=now", "--aggressive" }))
+        os.exit(1)
+    end
+elseif index == 3 then
     if confirmed("WARNING: Destructive action. Permanent data deletion.\\nProceed with full cleanup GC (expire reflogs)?") then
         print("Purging history and running GC...")
         show(git({
@@ -579,11 +584,6 @@ elseif index == 2 then
             "-c", "gc.pruneExpire=now",
             "gc",
         }))
-        os.exit(1)
-    end
-elseif index == 3 then
-    if confirmed("Run aggressive GC (recompress + remove old unreachable data)?") then
-        show(git({ "gc", "--prune=now", "--aggressive" }))
         os.exit(1)
     end
 end

@@ -144,10 +144,14 @@ subprocess.run([*shlex.split(editor), str(target)])
 "@set global" = [
     'ExecuteOrConfirm(@pi_extensions_set.py global)',
     'RunPreview(mm pager ~/.pi/agent/settings.json)',
+    'ExecuteThen(@pi_extensions_update.lua)',
+    'Reload',
 ]
 "@set local" = [
     'ExecuteOrConfirm(@pi_extensions_set.py local)',
     'RunPreview(mm pager .pi/settings.json)',
+    'ExecuteThen(@pi_extensions_update.lua)',
+    'Reload',
 ]
 
 # show the project-local pi settings followed by the global pi settings

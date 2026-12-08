@@ -15,6 +15,7 @@ additional_commands = [
       git stash list --format="%gd%x00%cr%x00%gs"
   fi
   ''',
+    '[ $# -eq 0 ] && set -- .; git log --all --pretty=format:"%h%x00%ad%x00%s" --date=format:"$DATE_FORMAT" -- "$@"',
     '''
   [ $# -eq 0 ] && set -- .
   if $HAS_AWK; then
@@ -25,7 +26,6 @@ additional_commands = [
       git reflog --date=human --format="%h%x00%ad%x00%s" -- "$@"
   fi
   ''',
-    '[ $# -eq 0 ] && set -- .; git log --all --pretty=format:"%h%x00%ad%x00%s" --date=format:"$DATE_FORMAT" -- "$@"',
 ]
 output_template = '{=ref}'
 
@@ -171,8 +171,8 @@ prompt = "restore> "
     HEADERS=(
       '[history]'
       '[stash]'
-      '[all_refs]'
       '[reachable]'
+      '[all_refs]'
     )
     setopt KSH_ARRAYS 2>/dev/null
     echo "SetHeader(${HEADERS[$MM_INDEX]})"
@@ -418,7 +418,7 @@ BecomeOrConfirm(
 set -e
 
 case $MM_INDEX in
-0|3)
+0|2)
   printf "Enter tag name for %s: " {1}
   read -r tag_name
 
@@ -467,7 +467,7 @@ case $MM_INDEX in
     git stash branch "$ans" {1}
   fi
   ;;
-2)
+3)
   printf "Branch name for reflog entry %s: " {1}
   read -r ans
   if [ -n "$ans" ]; then
@@ -512,6 +512,17 @@ case $MM_INDEX in
   ;;
 
 2)
+  printf "Run aggressive GC (recompress + remove old unreachable data)? [y/N] "
+  read -r ans
+  case "$ans" in
+    [yY]*)
+      git gc --prune=now --aggressive
+      false
+      ;;
+  esac
+  ;;
+
+3)
   printf "WARNING: Destructive action. Permanent data deletion.\n"
   printf "Proceed with full cleanup GC (expire reflogs)? [y/N] "
   read -r ans
@@ -521,17 +532,6 @@ case $MM_INDEX in
       git -c gc.reflogExpire=0 -c gc.reflogExpireUnreachable=0 \
       -c gc.rerere.rresolved=0 -c gc.rerere.unresolved=0 \
       -c gc.pruneExpire=now gc
-      false
-      ;;
-  esac
-  ;;
-
-3)
-  printf "Run aggressive GC (recompress + remove old unreachable data)? [y/N] "
-  read -r ans
-  case "$ans" in
-    [yY]*)
-      git gc --prune=now --aggressive
       false
       ;;
   esac

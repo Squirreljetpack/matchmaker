@@ -180,6 +180,8 @@ import os, subprocess
 
 subprocess.run(["mm", "pager", os.path.expanduser("~/.pi/agent/settings.json")])
 )''',
+    'ExecuteThen(@pi_extensions_update.lua)',
+    'Reload',
 ]
 "@set local" = [
     '''ExecuteOrConfirm(
@@ -194,6 +196,8 @@ import os, subprocess
 if os.path.exists(".pi/settings.json"):
     subprocess.run(["mm", "pager", ".pi/settings.json"])
 )''',
+    'ExecuteThen(@pi_extensions_update.lua)',
+    'Reload',
 ]
 
 # show the project-local pi settings followed by the global pi settings

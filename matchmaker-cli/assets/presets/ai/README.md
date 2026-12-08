@@ -68,10 +68,10 @@ live view of Pi; run `@reconcile` (`ctrl-r`) after changing extensions
 elsewhere.
 
 `@accept` toggles the selected extensions, and `@set global`/`@set local` apply
-the list to `~/.pi/agent/settings.json` or `.pi/settings.json`. `ctrl-n`
-installs a new extension from a URL, `@rm` removes one from the list and runs
-`pi uninstall`, and `@prune` (`alt-p`) uninstalls extensions that are installed
-but missing from the list. `@prune`, `@rm`, and the apply actions confirm before
-changing anything.
+the list to `~/.pi/agent/settings.json` or `.pi/settings.json`, then update and
+reload the picker. `ctrl-n` installs a new extension from a
+URL, `@rm` removes one from the list and runs `pi uninstall`, and `@prune`
+(`alt-p`) uninstalls extensions that are installed but missing from the list.
+`@prune`, `@rm`, and the apply actions confirm before changing anything.
 
 ![Pi extension manager](./.README.assets/extension-manager.png)

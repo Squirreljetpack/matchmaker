@@ -1,6 +1,7 @@
 use crate::action::{Action, ActionExt, Actions, NullActionExt};
 use crate::binds::{BindMap, BindMapExt, ResolvedBindMap, SimpleMouseEvent, TriggerKind};
 use crate::message::{ActionFilter, BindDirective, Event, RenderCommand};
+use crate::tui::ReplyFilter;
 use anyhow::Result;
 use arc_swap::ArcSwap;
 use cba::bait::ResultExt;
@@ -47,6 +48,7 @@ pub struct EventLoop<A: ActionExt> {
     scroll_deadline: Option<std::pin::Pin<Box<time::Sleep>>>,
     event_stream: Option<EventStream>,
     optional_stream: bool,
+    reply_filter: ReplyFilter,
 
     rx: mpsc::UnboundedReceiver<Event>,
     controller_tx: mpsc::UnboundedSender<Event>,
@@ -103,6 +105,7 @@ impl<A: ActionExt> EventLoop<A> {
             fmt,
             event_stream: None, // important not to initialize it too early?
             optional_stream: false,
+            reply_filter: ReplyFilter::default(),
             rx: controller_rx,
             controller_tx,
 
@@ -481,6 +484,10 @@ impl<A: ActionExt> EventLoop<A> {
                                 }
                             match event {
                                 CrosstermEvent::Key(k) => {
+                                    if self.reply_filter.swallows(k) {
+                                        debug!("dropped terminal reply: {k:?}");
+                                        continue;
+                                    }
                                     if let Some(key) = self.combiner.transform(k) {
                                         info!("{key:?}");
                                         let key = KeyCombination::normalized(key);

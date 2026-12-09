@@ -21,10 +21,12 @@ use std::{
 pub(crate) mod image;
 mod layout;
 mod query;
+mod reply;
 mod stream;
 
 #[cfg(feature = "image")]
 pub use query::query_image;
+pub(crate) use reply::ReplyFilter;
 pub use stream::IoStream;
 
 /// Ownership of bracketed paste mode.

@@ -14,22 +14,28 @@ use std::{
 };
 
 use cba::broc::EnvVars;
+use matchmaker::{action::Action, event::RenderSender, message::RenderCommand};
 use mlua::{Function, Lua, MultiValue, Table, Value, Variadic};
+
+use crate::action::MMAction;
 
 /// Run the lua file at `path` with `args` as varargs. The command's
 /// environment (`MM_OVERRIDE`, `MM_PREVIEW_INDEX`, …) is exposed as the
 /// global `env` table, the snapshot state as the global `state` table, and an
 /// `os.exit(code)` that stops the script with `code` without terminating the
 /// process. `interactive` adds the terminal-driven `input` module to the VM.
+/// When `render_tx` is given, `toast(msg)` and `send_action(spec)` queue
+/// actions for the render loop.
 pub(crate) fn run_file(
     path: &Path,
     args: Vec<OsString>,
     env: &EnvVars,
     state: &LuaState,
     interactive: bool,
+    render_tx: Option<&RenderSender<MMAction>>,
 ) -> Result<i32, String> {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, interactive)?;
+    let lua = new_vm(env, state, &exit, interactive, render_tx)?;
     let f = load_file(&lua, path)?;
     exit_code(f.call::<()>(Variadic::from(to_args(args))), exit.get())
 }
@@ -41,9 +47,10 @@ pub(crate) fn run_file_value(
     args: Vec<OsString>,
     env: &EnvVars,
     state: &LuaState,
+    render_tx: Option<&RenderSender<MMAction>>,
 ) -> Result<Option<String>, String> {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, false)?;
+    let lua = new_vm(env, state, &exit, false, render_tx)?;
     let f = load_file(&lua, path)?;
     value(
         f.call::<MultiValue>(Variadic::from(to_args(args))),
@@ -54,14 +61,17 @@ pub(crate) fn run_file_value(
 /// Run inline lua source. Same VM, env, state, and exit semantics as
 /// [`run_file`]; inline payloads receive no varargs — the item is read from
 /// the `state` table.
+/// When `render_tx` is given, `toast(msg)` and `send_action(spec)` queue
+/// actions for the render loop.
 pub(crate) fn run_inline(
     code: &str,
     env: &EnvVars,
     state: &LuaState,
     interactive: bool,
+    render_tx: Option<&RenderSender<MMAction>>,
 ) -> Result<i32, String> {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, interactive)?;
+    let lua = new_vm(env, state, &exit, interactive, render_tx)?;
     let f = load_inline(&lua, code)?;
     exit_code(f.call::<()>(()), exit.get())
 }
@@ -72,9 +82,10 @@ pub(crate) fn run_inline_value(
     code: &str,
     env: &EnvVars,
     state: &LuaState,
+    render_tx: Option<&RenderSender<MMAction>>,
 ) -> Result<Option<String>, String> {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, false)?;
+    let lua = new_vm(env, state, &exit, false, render_tx)?;
     let f = load_inline(&lua, code)?;
     value(f.call::<MultiValue>(()), exit.get())
 }
@@ -147,7 +158,7 @@ where
     F: FnMut(String) -> Result<(), String> + 'static,
 {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, false)?;
+    let lua = new_vm(env, state, &exit, false, None)?;
     set_inject(&lua, push)?;
     let f = load_file(&lua, path)?;
     exit_code(f.call::<()>(Variadic::from(to_args(args))), exit.get())
@@ -164,7 +175,7 @@ where
     F: FnMut(String) -> Result<(), String> + 'static,
 {
     let exit = Rc::new(Cell::new(None));
-    let lua = new_vm(env, state, &exit, false)?;
+    let lua = new_vm(env, state, &exit, false, None)?;
     set_inject(&lua, push)?;
     let f = load_inline(&lua, code)?;
     exit_code(f.call::<()>(()), exit.get())
@@ -185,14 +196,51 @@ where
     lua.globals().set("inject", f).map_err(|e| e.to_string())
 }
 
+/// Expose `toast(msg)` and `send_action(spec)` globals that queue actions for
+/// the render loop.
+///
+/// `toast` takes the same `prefix:message` payload as the `Toast` action (the
+/// message part is parsed as a status template). `send_action` parses one
+/// action spec — the same syntax as a single bind value, not a bind sequence —
+/// and dispatches it immediately, so it takes effect even when the script
+/// later fails or calls `os.exit`.
+fn set_action_globals(lua: &Lua, render_tx: RenderSender<MMAction>) -> Result<(), String> {
+    let toast_tx = render_tx.clone();
+    let toast = lua
+        .create_function(move |_, msg: String| {
+            toast_tx
+                .send(RenderCommand::Action(Action::Custom(MMAction::Toast(msg))))
+                .map_err(|e| mlua::Error::RuntimeError(e.to_string()))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let send_action = lua
+        .create_function(move |_, spec: String| -> mlua::Result<()> {
+            let action: Action<MMAction> = spec.parse().map_err(mlua::Error::RuntimeError)?;
+            render_tx
+                .send(RenderCommand::Action(action))
+                .map_err(|e| mlua::Error::RuntimeError(e.to_string()))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let globals = lua.globals();
+    globals.set("toast", toast).map_err(|e| e.to_string())?;
+    globals
+        .set("send_action", send_action)
+        .map_err(|e| e.to_string())
+}
+
 /// Create the per-run VM: all safe stdlibs, the built-in modules, the `env`
 /// table, the `state` table, and an `os.exit` that records the code and stops
 /// the script (lua 5.4's `os.exit` would terminate the host process).
+/// When `render_tx` is given, `toast`/`send_action` are defined; otherwise they
+/// are absent (same contract as `input` in non-interactive runs).
 fn new_vm(
     env: &EnvVars,
     state: &LuaState,
     exit: &Rc<Cell<Option<i32>>>,
     interactive: bool,
+    render_tx: Option<&RenderSender<MMAction>>,
 ) -> Result<Lua, String> {
     let lua = Lua::new();
 
@@ -210,6 +258,10 @@ fn new_vm(
             build_state_table(&lua, state).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+
+    if let Some(render_tx) = render_tx {
+        set_action_globals(&lua, render_tx.clone())?;
+    }
 
     let exit = exit.clone();
     let os_exit = lua
@@ -288,15 +340,21 @@ mod tests {
     fn run_inline_returns_exit_code() {
         let env = EnvVars::default();
         let state = LuaState::empty();
-        assert_eq!(run_inline("return", &env, &state, false).unwrap(), 0);
-        assert_eq!(run_inline("os.exit(3)", &env, &state, false).unwrap(), 3);
-        assert_eq!(run_inline("os.exit()", &env, &state, false).unwrap(), 0);
+        assert_eq!(run_inline("return", &env, &state, false, None).unwrap(), 0);
         assert_eq!(
-            run_inline("os.exit(false)", &env, &state, false).unwrap(),
+            run_inline("os.exit(3)", &env, &state, false, None).unwrap(),
+            3
+        );
+        assert_eq!(
+            run_inline("os.exit()", &env, &state, false, None).unwrap(),
+            0
+        );
+        assert_eq!(
+            run_inline("os.exit(false)", &env, &state, false, None).unwrap(),
             1
         );
-        assert!(run_inline("error('boom')", &env, &state, false).is_err());
-        assert!(run_inline("this is not lua", &env, &state, false).is_err());
+        assert!(run_inline("error('boom')", &env, &state, false, None).is_err());
+        assert!(run_inline("this is not lua", &env, &state, false, None).is_err());
     }
 
     #[test]
@@ -304,16 +362,22 @@ mod tests {
         let env = EnvVars::default();
         let state = LuaState::empty();
         assert_eq!(
-            run_inline_value("return 42", &env, &state).unwrap(),
+            run_inline_value("return 42", &env, &state, None).unwrap(),
             Some("42".into())
         );
-        assert_eq!(run_inline_value("return nil", &env, &state).unwrap(), None);
-        assert_eq!(run_inline_value("return", &env, &state).unwrap(), None);
         assert_eq!(
-            run_inline_value("return 'a', 'b'", &env, &state).unwrap(),
+            run_inline_value("return nil", &env, &state, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            run_inline_value("return", &env, &state, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            run_inline_value("return 'a', 'b'", &env, &state, None).unwrap(),
             Some("a".into())
         );
-        assert!(run_inline_value("error('boom')", &env, &state).is_err());
+        assert!(run_inline_value("error('boom')", &env, &state, None).is_err());
     }
 
     #[test]
@@ -325,9 +389,18 @@ mod tests {
             ..LuaState::empty()
         };
         // `...` is empty for inline payloads: the item comes from `state`.
-        assert_eq!(run_inline_value("return ...", &env, &state).unwrap(), None);
         assert_eq!(
-            run_inline_value("return state.query .. '/' .. state.args[2]", &env, &state).unwrap(),
+            run_inline_value("return ...", &env, &state, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            run_inline_value(
+                "return state.query .. '/' .. state.args[2]",
+                &env,
+                &state,
+                None
+            )
+            .unwrap(),
             Some("my query/out.txt".into())
         );
     }
@@ -351,6 +424,7 @@ assert(state.total == 0, 'state table present')"#,
                 &env,
                 &LuaState::empty(),
                 false,
+                None,
             )
             .unwrap(),
             0
@@ -364,7 +438,7 @@ assert(state.total == 0, 'state table present')"#,
         std::fs::write(&path, "return \"hello\", 42").unwrap();
         let env = EnvVars::default();
         assert_eq!(
-            run_file_value(&path, vec![], &env, &LuaState::empty()).unwrap(),
+            run_file_value(&path, vec![], &env, &LuaState::empty(), None).unwrap(),
             Some("hello".into())
         );
         std::fs::remove_file(&path).ok();
@@ -429,6 +503,7 @@ assert(state.total == 0, 'state table present')"#,
             &EnvVars::default(),
             &LuaState::empty(),
             false,
+            None,
         )
         .unwrap_err();
         assert!(err.contains("boom"), "unexpected error: {err}");
@@ -450,10 +525,10 @@ assert(lunacolors.red('x'):find('\27%[31m') == 1, 'lunacolors.red')
 return 'ok'
 "#;
         assert_eq!(
-            run_inline_value(probe, &env, &state).unwrap(),
+            run_inline_value(probe, &env, &state, None).unwrap(),
             Some("ok".into())
         );
-        assert_eq!(run_inline(probe, &env, &state, false).unwrap(), 0);
+        assert_eq!(run_inline(probe, &env, &state, false, None).unwrap(), 0);
     }
 
     #[test]
@@ -483,7 +558,7 @@ inject(tostring(input))"#;
         let state = LuaState::empty();
         let probe = "assert(type(input) == 'table'); assert(require('input') == input); \
                      assert(input.prompt and input.confirm and input.select)";
-        assert_eq!(run_inline(probe, &env, &state, true).unwrap(), 0);
+        assert_eq!(run_inline(probe, &env, &state, true, None).unwrap(), 0);
     }
 
     #[test]
@@ -491,9 +566,9 @@ inject(tostring(input))"#;
         let env = EnvVars::default();
         let state = LuaState::empty();
         let probe = "assert(input == nil); assert(not pcall(require, 'input'))";
-        assert_eq!(run_inline(probe, &env, &state, false).unwrap(), 0);
+        assert_eq!(run_inline(probe, &env, &state, false, None).unwrap(), 0);
         assert_eq!(
-            run_inline_value("return tostring(input)", &env, &state).unwrap(),
+            run_inline_value("return tostring(input)", &env, &state, None).unwrap(),
             Some("nil".into())
         );
     }
@@ -507,7 +582,15 @@ inject(tostring(input))"#;
         )
         .unwrap();
         assert_eq!(
-            run_file(&path, vec![], &EnvVars::default(), &LuaState::empty(), true).unwrap(),
+            run_file(
+                &path,
+                vec![],
+                &EnvVars::default(),
+                &LuaState::empty(),
+                true,
+                None
+            )
+            .unwrap(),
             0
         );
         std::fs::write(
@@ -521,7 +604,8 @@ inject(tostring(input))"#;
                 vec![],
                 &EnvVars::default(),
                 &LuaState::empty(),
-                false
+                false,
+                None
             )
             .unwrap(),
             0

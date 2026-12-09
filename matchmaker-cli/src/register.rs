@@ -133,11 +133,18 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
     }
 
     /// Causes [`Action::Execute`] and [`Action::ExecuteSilent`] to execute the command specified by their payload.
-    pub fn register_execute_handler(&mut self, shell: Vec<OsString>, preview_shell: Vec<OsString>) {
+    #[cfg_attr(not(feature = "mlua"), allow(unused_variables))]
+    pub fn register_execute_handler(
+        &mut self,
+        shell: Vec<OsString>,
+        preview_shell: Vec<OsString>,
+        render_tx: RenderSender<crate::action::MMAction>,
+    ) {
         let execute_shell = shell.clone();
         let silent_shell = shell;
 
         // Foreground Execute handler
+        let render_tx_fg = render_tx.clone();
         self.register_interrupt_handler(Interrupt::Execute, move |state| {
             let discriminant = state.discriminant_payload.take();
             let template = state.payload();
@@ -162,6 +169,8 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 &vars,
                 #[cfg(feature = "mlua")]
                 &lua_state,
+                #[cfg(feature = "mlua")]
+                Some(&render_tx_fg),
             ) else {
                 return;
             };
@@ -170,6 +179,7 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
         });
 
         // run by spawning in background
+        let render_tx_bg = render_tx;
         self.register_interrupt_handler(Interrupt::ExecuteSilent, move |state| {
             let template = state.payload().clone();
             if !template.is_empty() && state.discriminant_payload.is_none() {
@@ -188,13 +198,20 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                     vars,
                     #[cfg(feature = "mlua")]
                     lua_state,
+                    #[cfg(feature = "mlua")]
+                    Some(render_tx_bg.clone()),
                 );
             };
         });
     }
 
     /// Causes [`Action::ExecuteAsync`] and [`Action::ExecuteThen`] to execute their payload without blocking, and for the remaining actions in the batch to depend on the execution result.
-    pub fn register_execute_async_handler(&mut self, shell: Vec<OsString>) {
+    #[cfg_attr(not(feature = "mlua"), allow(unused_variables))]
+    pub fn register_execute_async_handler(
+        &mut self,
+        shell: Vec<OsString>,
+        render_tx: RenderSender<crate::action::MMAction>,
+    ) {
         self.register_interrupt_handler(Interrupt::ExecuteAsync, move |state| {
             if state.discriminant_payload.as_ref().is_some_and(|p| *p >= 2)
                 && let payload = state.discriminant_payload.take().unwrap()
@@ -217,8 +234,15 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 #[cfg(feature = "mlua")]
                 if strategy.is_lua() {
                     let lua_state = crate::lua::LuaState::from_mm(state);
+                    let render_tx = render_tx.clone();
                     tokio::task::spawn_blocking(move || {
-                        let exit = execute::run_lua_status(&strategy, &vars, &lua_state, false);
+                        let exit = execute::run_lua_status(
+                            &strategy,
+                            &vars,
+                            &lua_state,
+                            false,
+                            Some(&render_tx),
+                        );
                         let success = exit.map(|e| e.success()).unwrap_or(false);
 
                         if (!require_success || success)
@@ -262,10 +286,10 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
     }
 
     /// Causes the Copy and CopyAsync actions to execute their payload, and copy the result to the clipboard.
-    pub fn register_copy<A: ActionExt + Send + 'static>(
+    pub fn register_copy(
         &mut self,
         copy_trailing_newline: bool,
-        render_tx: Option<RenderSender<A>>,
+        render_tx: Option<RenderSender<crate::action::MMAction>>,
         _shell: Vec<OsString>,
     ) {
         let render_tx_1 = render_tx.clone();
@@ -288,8 +312,13 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 if strategy.is_lua() {
                     let lua_state = crate::lua::LuaState::from_mm(state);
                     tokio::task::spawn_blocking(move || {
-                        let text = execute::run_lua_capture(&strategy, &vars, &lua_state)
-                            .unwrap_or_default();
+                        let text = execute::run_lua_capture(
+                            &strategy,
+                            &vars,
+                            &lua_state,
+                            render_tx.as_ref(),
+                        )
+                        .unwrap_or_default();
                         deliver_clipboard(
                             text,
                             payload,
@@ -338,6 +367,8 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                     &vars,
                     #[cfg(feature = "mlua")]
                     &lua_state,
+                    #[cfg(feature = "mlua")]
+                    render_tx.as_ref(),
                 );
 
                 if let Some(contents) = contents {
@@ -442,7 +473,7 @@ fn run_become(state: &mut MMState<'_, String, ConfigPreprocessedData>, shell: &[
     #[cfg(feature = "mlua")]
     if strategy.is_lua() {
         let lua_state = crate::lua::LuaState::from_mm(state);
-        let code = execute::run_lua_status(&strategy, &vars, &lua_state, true)
+        let code = execute::run_lua_status(&strategy, &vars, &lua_state, true, None)
             .and_then(|e| e.code)
             .unwrap_or(1);
         state.discriminant_payload = Some(u8::try_from(code).unwrap_or(1));

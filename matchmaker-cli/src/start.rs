@@ -511,6 +511,8 @@ pub fn process_envs(mut envs: HashMap<String, EnvValue>) -> HashMap<String, Stri
                     &envs,
                     #[cfg(feature = "mlua")]
                     &lua_state,
+                    #[cfg(feature = "mlua")]
+                    None,
                 )
             {
                 processed_envs.insert(k.clone(), output.trim().to_string());
@@ -812,8 +814,12 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         Box::new(move |config| matchmaker::binds::display_help(&binds_ptr_help.load(), config)),
         previewer_help_config,
     );
-    mm.register_execute_handler(shell.clone(), preview_command_shell.clone());
-    mm.register_execute_async_handler(shell.clone());
+    mm.register_execute_handler(
+        shell.clone(),
+        preview_command_shell.clone(),
+        render_tx.clone(),
+    );
+    mm.register_execute_async_handler(shell.clone(), render_tx.clone());
     mm.register_copy(
         copy_trailing_newline,
         Some(render_tx.clone()),

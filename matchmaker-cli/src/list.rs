@@ -256,7 +256,7 @@ fn run_commands(commands: &[ListedCommand], shell: &[OsString]) -> anyhow::Resul
         #[cfg(not(feature = "mlua"))]
         let _ = lua_state;
         #[cfg(feature = "mlua")]
-        let exit = execute::run_execute(strategy, shell, vars, lua_state);
+        let exit = execute::run_execute(strategy, shell, vars, lua_state, None);
         #[cfg(not(feature = "mlua"))]
         let exit = execute::run_execute(strategy, shell, vars);
         let Some(exit) = exit else {

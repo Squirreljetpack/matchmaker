@@ -460,6 +460,8 @@ pub fn action_handler(
                 &vars,
                 #[cfg(feature = "mlua")]
                 &lua_state,
+                #[cfg(feature = "mlua")]
+                Some(render_tx),
             );
 
             let render_tx = render_tx.clone();
@@ -492,6 +494,8 @@ pub fn action_handler(
                 &vars,
                 #[cfg(feature = "mlua")]
                 &lua_state,
+                #[cfg(feature = "mlua")]
+                Some(render_tx),
             );
 
             if let Some(contents) = contents {

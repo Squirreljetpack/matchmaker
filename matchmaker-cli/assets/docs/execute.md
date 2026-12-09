@@ -97,6 +97,10 @@ Every VM carries Matchmaker's portable helper modules, each installed both as a 
 
 The `input` module (`prompt`, `confirm`, `select`) drives the terminal, so only blocking interactive actions (`Execute`, `ExecuteOrConfirm`, `ExecuteAndQuit`, `Become`, `BecomeSilent`, `BecomeOrConfirm`, `BecomeOrResume`, and `--list=N@action`) get it; it is `nil` in payloads that run unattended — `ExecuteAsync`, `ExecuteSilent`, `start.command`, `Reload`, and the capture/injection hooks used for transforms, `[envs]`, and `--list` row production.
 
+`toast(msg)` and `send_action(spec)` queue actions for the render loop. They are defined wherever the run can reach the picker — every `Execute*` action except the `Become*` family, plus `Transform`/`TransformConfig` and `Copy`/`CopyAsync` (a toast from a copy payload is superseded by the `Copied!` status) — and are `nil` in `Become*`, `start.command`, `start.directory`, `Reload`, `[envs]`, `--list` row production, and `--list=N@action`. `toast` takes the `Toast` action's `prefix:message` payload; `send_action` takes one action spec (the same spelling as a single bind value, not a sequence) and dispatches it immediately, so it still fires if the script later fails or calls `os.exit`.
+
+`proc.run(prog, [args], [opts])` runs a subprocess and waits for it, returning `{ ok, code, stdout, stderr }`. `opts` accepts `cwd`, `env`, `stdin`, and `stdio`: `"piped"` (default, captures stdout/stderr), `"inherit"` (inherits the host process's stdio), or `"tty"` (connects stdio to `/dev/tty`, falling back to inherited stdio).
+
 `proc.exec(prog, [args], [opts])` never returns: it replaces the Matchmaker process the way a shell `Become` does (on Windows it spawns the payload, waits, and exits with its status). A Lua `Become` payload that hands the terminal to another program should use it — `proc.run` keeps the parent alive, so chaining through it stacks one whole Matchmaker per hop, while `proc.exec` keeps the chain flat. `proc.spawn` is fire-and-forget: its children are reaped in the background.
 
 ### Inline Scripts (`#!lua`)

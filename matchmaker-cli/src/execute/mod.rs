@@ -56,16 +56,18 @@ pub(crate) fn build_command(strategy: &CommandStrategy, shell: &[OsString]) -> O
 
 /// Run an inline Lua script or file as an execution target, blocking the thread.
 /// `interactive` gives the script the terminal-driven `input` module.
+/// When `render_tx` is given, `toast`/`send_action` are available to the script.
 #[cfg(feature = "mlua")]
 pub fn run_lua_status(
     strategy: &CommandStrategy,
     envs: &EnvVars,
     lua_state: &crate::lua::LuaState,
     interactive: bool,
+    render_tx: Option<&matchmaker::event::RenderSender<crate::action::MMAction>>,
 ) -> Option<ExitDetails> {
     match strategy {
         CommandStrategy::Lua(code) => {
-            match crate::lua::run_inline(code, envs, lua_state, interactive) {
+            match crate::lua::run_inline(code, envs, lua_state, interactive, render_tx) {
                 Ok(code) => Some(ExitDetails::code(code)),
                 Err(e) => {
                     log::error!("Lua command failed: {e}");
@@ -80,6 +82,7 @@ pub fn run_lua_status(
                 envs,
                 lua_state,
                 interactive,
+                render_tx,
             ) {
                 Ok(code) => Some(ExitDetails::code(code)),
                 Err(e) => {
@@ -98,21 +101,25 @@ pub fn run_lua_capture(
     strategy: &CommandStrategy,
     envs: &EnvVars,
     lua_state: &crate::lua::LuaState,
+    render_tx: Option<&matchmaker::event::RenderSender<crate::action::MMAction>>,
 ) -> Option<String> {
     match strategy {
-        CommandStrategy::Lua(code) => match crate::lua::run_inline_value(code, envs, lua_state) {
-            Ok(value) => value,
-            Err(e) => {
-                log::error!("Lua command failed: {e}");
-                None
+        CommandStrategy::Lua(code) => {
+            match crate::lua::run_inline_value(code, envs, lua_state, render_tx) {
+                Ok(value) => value,
+                Err(e) => {
+                    log::error!("Lua command failed: {e}");
+                    None
+                }
             }
-        },
+        }
         CommandStrategy::LuaFile { path, args } => {
             match crate::lua::run_file_value(
                 std::path::Path::new(path),
                 args.clone(),
                 envs,
                 lua_state,
+                render_tx,
             ) {
                 Ok(value) => value,
                 Err(e) => {
@@ -161,10 +168,13 @@ pub fn run_execute(
     shell: &[OsString],
     envs: &EnvVars,
     #[cfg(feature = "mlua")] lua_state: &crate::lua::LuaState,
+    #[cfg(feature = "mlua")] render_tx: Option<
+        &matchmaker::event::RenderSender<crate::action::MMAction>,
+    >,
 ) -> Option<ExitDetails> {
     #[cfg(feature = "mlua")]
     if strategy.is_lua() {
-        return run_lua_status(strategy, envs, lua_state, true);
+        return run_lua_status(strategy, envs, lua_state, true, render_tx);
     }
     let mut command = build_command(strategy, shell)?;
     command
@@ -183,11 +193,14 @@ pub fn run_execute_silent(
     shell: Vec<OsString>,
     envs: EnvVars,
     #[cfg(feature = "mlua")] lua_state: crate::lua::LuaState,
+    #[cfg(feature = "mlua")] render_tx: Option<
+        matchmaker::event::RenderSender<crate::action::MMAction>,
+    >,
 ) {
     std::thread::spawn(move || {
         #[cfg(feature = "mlua")]
         if strategy.is_lua() {
-            run_lua_status(&strategy, &envs, &lua_state, false);
+            run_lua_status(&strategy, &envs, &lua_state, false, render_tx.as_ref());
             return;
         }
         if let Some(mut command) = build_command(&strategy, &shell) {
@@ -204,10 +217,13 @@ pub fn run_capture(
     strategy: &CommandStrategy,
     envs: &EnvVars,
     #[cfg(feature = "mlua")] lua_state: &crate::lua::LuaState,
+    #[cfg(feature = "mlua")] render_tx: Option<
+        &matchmaker::event::RenderSender<crate::action::MMAction>,
+    >,
 ) -> Option<String> {
     #[cfg(feature = "mlua")]
     if strategy.is_lua() {
-        return run_lua_capture(strategy, envs, lua_state);
+        return run_lua_capture(strategy, envs, lua_state, render_tx);
     }
     let mut command = build_command(strategy, &[])?;
     command.envs(envs.as_strs());
@@ -267,6 +283,8 @@ pub fn apply_directory(
                     &envs,
                     #[cfg(feature = "mlua")]
                     &lua_state,
+                    #[cfg(feature = "mlua")]
+                    None,
                 )
                 .ok_or_else(|| {
                     format!(

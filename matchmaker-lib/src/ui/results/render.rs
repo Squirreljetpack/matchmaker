@@ -85,7 +85,7 @@ pub fn render_row<T: SSS, D>(
     wrap: bool,
     highlight_style: Style,
     autoscroll: AutoscrollSettings,
-    hscroll_offset: i8,
+    hscroll_offset: i32,
     vscroll_offset: usize,
 
     matcher: &mut nucleo::Matcher,

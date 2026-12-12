@@ -31,7 +31,7 @@ pub fn render_cell(
     width_limit: u16,
     col_indices_buffer: &mut Vec<u32>,
     mut autoscroll: AutoscrollSettings,
-    hscroll_offset: i8,
+    hscroll_offset: i32,
 ) -> (Text<'static>, usize) {
     // Disable autoscrolling by default if text wrapping is enabled, as wrapping naturally pushes
     // text down to new lines instead of overflowing horizontally, unless 'always' is configured.

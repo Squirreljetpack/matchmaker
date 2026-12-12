@@ -259,7 +259,7 @@ pub fn wrap_text<'a>(text: Text<'a>, max_width: u16) -> (Text<'a>, bool) {
 pub fn wrap_text_static<'a>(
     text: &Text<'a>,
     max_width: u16,
-    hscroll_offset: i8,
+    hscroll_offset: i32,
 ) -> (Text<'static>, bool) {
     let text = to_static(text, hscroll_offset);
 
@@ -568,7 +568,7 @@ fn hscroll_line(line: &Line<'_>, offset: usize) -> Line<'static> {
 }
 
 /// Convert to static lifetime for storage, applying horizontal scrolling.
-pub fn to_static(t: &ratatui::text::Text<'_>, hscroll_offset: i8) -> ratatui::text::Text<'static> {
+pub fn to_static(t: &ratatui::text::Text<'_>, hscroll_offset: i32) -> ratatui::text::Text<'static> {
     if hscroll_offset <= 0 {
         return to_static_plain(t);
     }

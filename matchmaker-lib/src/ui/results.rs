@@ -27,7 +27,7 @@ mod widths;
 pub struct ResultsUI {
     cursor: u16,
     bottom: u32,
-    pub hscroll: i8,
+    pub hscroll: i32,
     pub vscroll: u8,
     cursor_disabled: bool,
     /// Option(bottom_changed)
@@ -285,7 +285,7 @@ impl ResultsUI {
             self.hscroll = if x == 0 {
                 0
             } else {
-                self.hscroll.saturating_add(x)
+                self.hscroll.saturating_add(x.into())
             };
             self.set_dirty();
         } else {

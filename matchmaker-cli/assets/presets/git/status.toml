@@ -106,10 +106,10 @@ frame = { title = "File History" }
     "ExecuteOrConfirm(git add . && echo 'All changes staged' || echo 'git add . failed')",
     "@commit",
 ]
-"ctrl-shift-c" = ["@commit_ai", "Reload"]
+"ctrl-shift-c" = ["@commit ai", "Reload"]
 "alt-r" = ["@restore", "Reload"]
 "ctrl-t" = ["@stash", "Reload"]
-"alt-t" = ["@stash_unstaged", "Reload"]
+"alt-t" = ["@stash (unstaged)", "Reload"]
 
 "alt-d" = ["#untrack", "@untrack", "Reload"]
 "@rm" = ["#delete from disk", "ExecuteOrConfirm(rm -rf -- {+1})", "Reload"]
@@ -228,7 +228,7 @@ fi
 )
 '''
 
-"@stash_unstaged" = "ExecuteOrConfirm(git stash --keep-index --include-untracked)"
+"@stash (unstaged)" = "ExecuteOrConfirm(git stash --keep-index --include-untracked)"
 
 "@untrack" = '''
 ExecuteOrConfirm(
@@ -322,6 +322,6 @@ else
 fi
 )'''
 
-# "@commit_ai" = '''
+# "@commit ai" = '''
 # Execute(:)
 # '''

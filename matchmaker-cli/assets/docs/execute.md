@@ -83,29 +83,15 @@ command = "@./zellij.sh sessions"
 
 ## Lua Runtime (`mlua`)
 
-Each Lua execution runs on a fresh, isolated Lua 5.4 VM. Concurrent actions (such as `ExecuteAsync` background tasks or `ExecuteSilent` threads) never share or block on VM state.
+Each Lua execution runs in an isolated Lua 5.4 VM with the built-in `path`, `fs`, `proc`, `util`, `lunacolors`, and (in blocking interactive runs) `input` modules. See [the Lua reference](https://squirreljetpack.github.io/matchmaker-docs/lua) for all module functions and runtime globals (`state`, `env`, `toast`, `send_action`, `os.exit`).
 
-Every VM carries Matchmaker's portable helper modules, each installed both as a global and in `package.preload` (so `require("path")` and the `path` global are the same table):
-
-| Module       | Functions                                                                                                                                      |
-| :----------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`       | `parent`, `base`, `stem`, `ext`, `join`, `is_file`, `is_dir`, `is_empty`, `exists`, `lexists`, `rel`, `expand_tilde`                           |
-| `fs`         | `stat`, `read`, `write`, `readdir`, `mkdir`, `remove`, `copy`, `rename`, `symlink`, `readlink`, `canonicalize`, `chmod`, `tempdir`, `tempfile` |
-| `proc`       | `run`, `spawn`, `exec`, `has`                                                                                                                  |
-| `util`       | `sleep`, `uuid`, `timestamp`, `json_encode`, `json_decode`, `toml_encode`, `toml_decode`, `shq`, `split_args`                                  |
-| `lunacolors` | ANSI color and styling helpers, also available as `Lunacolors`                                                                                 |
-
-The `input` module (`prompt`, `confirm`, `select`) drives the terminal, so only blocking interactive actions (`Execute`, `ExecuteOrConfirm`, `ExecuteAndQuit`, `Become`, `BecomeSilent`, `BecomeOrConfirm`, `BecomeOrResume`, and `--list=N@action`) get it; it is `nil` in payloads that run unattended — `ExecuteAsync`, `ExecuteSilent`, `start.command`, `Reload`, and the capture/injection hooks used for transforms, `[envs]`, and `--list` row production.
-
-`toast(msg)` and `send_action(spec)` queue actions for the render loop. They are defined wherever the run can reach the picker — every `Execute*` action except the `Become*` family, plus `Transform`/`TransformConfig` and `Copy`/`CopyAsync` (a toast from a copy payload is superseded by the `Copied!` status) — and are `nil` in `Become*`, `start.command`, `start.directory`, `Reload`, `[envs]`, `--list` row production, and `--list=N@action`. `toast` takes the `Toast` action's `prefix:message` payload; `send_action` takes one action spec (the same spelling as a single bind value, not a sequence) and dispatches it immediately, so it still fires if the script later fails or calls `os.exit`.
-
-`proc.run(prog, [args], [opts])` runs a subprocess and waits for it, returning `{ ok, code, stdout, stderr }`. `opts` accepts `cwd`, `env`, `stdin`, and `stdio`: `"piped"` (default, captures stdout/stderr), `"inherit"` (inherits the host process's stdio), or `"tty"` (connects stdio to `/dev/tty`, falling back to inherited stdio).
-
-`proc.exec(prog, [args], [opts])` never returns: it replaces the Matchmaker process the way a shell `Become` does (on Windows it spawns the payload, waits, and exits with its status). A Lua `Become` payload that hands the terminal to another program should use it — `proc.run` keeps the parent alive, so chaining through it stacks one whole Matchmaker per hop, while `proc.exec` keeps the chain flat. `proc.spawn` is fire-and-forget: its children are reaped in the background.
+- **Interactive `input`**: available only in blocking interactive runs (`Execute`, `ExecuteOrConfirm`, `ExecuteAndQuit`, `Become*`, `--list=N@action`); `nil` in background, capture, and row-injection runs.
+- **Process replacement (`proc.exec`)**: replaces the Matchmaker process (use inside Lua `Become*` actions when handing the terminal to another program).
+- **Picker actions (`toast`, `send_action`)**: available in `Execute*` (except `Become*`), `Transform*`, and `Copy*`; `nil` elsewhere.
 
 ### Inline Scripts (`#!lua`)
 
-A payload starting with `#!lua` followed by whitespace runs the rest of the string as Lua code:
+A payload starting with `#!lua` followed by whitespace runs the rest of the string as Lua code with access to `state` and `env` (inline payloads receive no varargs):
 
 ```toml
 [binds]
@@ -117,18 +103,16 @@ end)'''
 
 ### Script Files (`@file.lua`)
 
-A `@` path ending in `.lua` executes the file within the Lua engine:
+A `@` path ending in `.lua` executes the file in the Lua runtime, passing any trailing words as varargs (`...`):
 
 ```toml
 [binds]
 "@process" = "ExecuteAsync(@process_item.lua --fast)"
 ```
 
-Remaining words become varargs (`...`) passed to the script.
-
 ### Input Stream Ingestion (`inject`)
 
-For `start.command` and `Reload`, Lua scripts do not write to standard output. Instead, rows are pushed into Matchmaker using the global `inject(line)` function:
+For `start.command`, `Reload*`, and `--list` row production, Lua scripts push rows into Matchmaker via `inject(line)` rather than writing to stdout:
 
 ```toml
 [start]
@@ -138,53 +122,9 @@ for _, item in ipairs({ "apple", "banana", "cherry" }) do
 end'''
 ```
 
-Or via a sibling file:
-
-```toml
-[start]
-command = "@list_items.lua"
-```
-
-### The `state` Table
-
-The global `state` table provides an execution-time snapshot of the picker:
-
-| Field                  | Description                                                          |
-| :--------------------- | :------------------------------------------------------------------- |
-| `state.query`          | Current user search query string                                     |
-| `state.mode`           | Comma-joined active mode tags                                        |
-| `state.raw`            | Complete raw line of the current item (`nil` if nothing selected)    |
-| `state.current`        | Current item columns array `[1]...[n]`, also keyed by column names   |
-| `state.selected`       | Array of selected items (each item is a column array; mirrors `{+}`) |
-| `state.position`       | 0-based index of current cursor item                                 |
-| `state.total`          | Total item count                                                     |
-| `state.matched`        | Matched item count                                                   |
-| `state.selected_count` | Selected item count                                                  |
-| `state.active`         | 1-based index of the focused column                                  |
-| `state.args`           | Trailing CLI arguments passed after `--` (1-indexed array)           |
-
-```lua
-#!lua
-local selected_paths = {}
-for _, item in ipairs(state.selected) do
-  if item.path then table.insert(selected_paths, item.path) end
-end
-return table.concat(selected_paths, "\n")
-```
-
-### The `env` Table
-
-The global `env` table exposes environment variables to scripts (`MM_*`, `FZF_*`, and anything you define in `[envs]`):
-
-```lua
-local override_dir = env.MM_OVERRIDE and env.MM_OVERRIDE:match("(.*/)")
-```
-
-To access the parent process environment variables (such as `$EDITOR` or `$HOME`), use standard Lua `os.getenv("EDITOR")`.
-
 ### Mode-Gated Lua Binds
 
-Because Matchmaker appends a `lua` mode tag when `mlua` is enabled, you can provide Lua implementations that gracefully fall back when compiled without Lua:
+Because Matchmaker appends a `lua` mode tag when `mlua` is enabled, you can provide Lua implementations that fall back to shell commands when compiled without Lua:
 
 ```toml
 [binds]

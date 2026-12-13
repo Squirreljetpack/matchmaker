@@ -47,7 +47,7 @@ frame = { title = "Volume Inspect" }
 "alt-c" = "@create"
 
 # --- Actions ---
-"@config_exec" = '''Execute(& $env:DOCKERcmd volume inspect {name})'''
+"@config exec" = '''Execute(& $env:DOCKERcmd volume inspect {name})'''
 "@stats" = '''Preview(& $env:DOCKERcmd volume inspect {name})'''
 
 "@rm" = ['Execute(& $env:DOCKERcmd volume rm {name})', "SetStatus(Removing...)", "Reload"]

@@ -45,7 +45,7 @@ plist path, and program path.
 `<enter>` prints the selected service's PID and exits, so a PID can be picked
 from a script. `@open` edits the plist with `$EDITOR`; `@load`, `@unload`,
 `@restart`, `@kill`, and `@pause` call the corresponding `launchctl` operations,
-each after confirmation. `@copy` copies the plist path and `@copy_all` the
+each after confirmation. `@copy` copies the plist path and `@copy (all)` the
 resolved target.
 
 `launchctl list` covers the current user's domain, not system daemons; use

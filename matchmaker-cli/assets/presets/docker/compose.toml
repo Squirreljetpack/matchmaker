@@ -45,20 +45,20 @@ frame = { title = "Processes" }
 "0,1^^@return" = ["#lazydocker", "Become(lazydocker -f {id})"]
 
 "alt-r" = ["@recreate", "Reload"]
-"ctrl-a" = ["@restart_all", "Reload"]
-"alt-a" = ["@recreate_all", "Reload"]
-"ctrl-u" = ["@toggle_up", "Reload"]
-"alt-u" = ["@toggle_up_full", "Reload"]
+"ctrl-a" = ["@restart (all)", "Reload"]
+"alt-a" = ["@recreate (all)", "Reload"]
+"ctrl-u" = ["@toggle up", "Reload"]
+"alt-u" = ["@toggle up (full)", "Reload"]
 
-"alt-." = "@edit_env"
+"alt-." = "@edit env"
 
 # --- Scripts ---
-"@follow_logs" = 'Preview("$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} logs {source} -f -t)'
-"@show_2" = "@ls"
-"@show_stats" = 'Preview("$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} stats {source})'
+"@follow logs" = 'Preview("$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} logs {source} -f -t)'
+"@show (2)" = "@ls"
+"@show stats" = 'Preview("$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} stats {source})'
 
 "@restart" = ['Execute(@composer.sh {id} restart {source} --no-deps)', "SetStatus(Restarting...)"]
-"@toggle_start" = '''Execute(
+"@toggle start" = '''Execute(
     if [[ {status} == *exited* || {status} == *stopped* || {status} == *created* ]]; then
         "$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} start {source}
     else
@@ -66,7 +66,7 @@ frame = { title = "Processes" }
     fi
 )'''
 
-"@toggle_pause" = '''Execute(
+"@toggle pause" = '''Execute(
     if [[ {status} == *paused* ]]; then
         "$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} unpause {source}
     else
@@ -75,13 +75,13 @@ frame = { title = "Processes" }
 )'''
 
 "@recreate" = ['Execute(@composer.sh {id} up {source} --force-recreate)', "SetStatus(Recreating...)"]
-"@restart_all" = ['Execute(@composer.sh {id} restart {source})', "SetStatus(Restarting all...)"]
-"@recreate_all" = [
+"@restart (all)" = ['Execute(@composer.sh {id} restart {source})', "SetStatus(Restarting all...)"]
+"@recreate (all)" = [
     'Execute(@composer.sh {id} up {source} --renew-anon-volumes --force-recreate)',
     "SetStatus(Recreating all...)",
 ]
 
-"@toggle_up" = '''Execute(
+"@toggle up" = '''Execute(
     if [[ {status} == *down* || {status} == *exited* ]]; then
         "$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} up {source} -d
     else
@@ -89,7 +89,7 @@ frame = { title = "Processes" }
     fi
 )'''
 
-"@toggle_up_full" = '''Execute(
+"@toggle up (full)" = '''Execute(
     if [[ {status} == *down* || {status} == *exited* ]]; then
         "$(dirname -- "$MM_OVERRIDE")"/composer.sh {id} up {source} -w
     else
@@ -105,7 +105,7 @@ frame = { title = "Processes" }
         echo "No directory for pod source"
     fi
 )'''
-"@edit_env" = '''Execute(
+"@edit env" = '''Execute(
     if [[ {source} != "pod" ]]; then
         if [[ {id} == */* ]]; then
             $EDITOR "$(dirname {id})/.env"

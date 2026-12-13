@@ -41,7 +41,7 @@ frame = { title = "Network Inspect" }
 "alt-r" = "@rm"
 
 # --- Actions ---
-"@config_exec" = "Execute(& $env:DOCKERcmd network inspect {id})"
+"@config exec" = "Execute(& $env:DOCKERcmd network inspect {id})"
 "@stats" = "Preview(& $env:DOCKERcmd network inspect {id})"
 
 "@rm" = ["Execute(& $env:DOCKERcmd network rm {id})", "SetStatus(Removing...)", "Reload"]

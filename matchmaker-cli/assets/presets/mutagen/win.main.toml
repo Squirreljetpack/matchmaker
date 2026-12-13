@@ -7,7 +7,7 @@
 trim = true
 
 [start]
-# The previews and `@copy_all` are PowerShell; pin the dialect so the shell
+# The previews and `@copy (all)` are PowerShell; pin the dialect so the shell
 # heuristic (PSModulePath → pwsh/powershell, else cmd.exe) cannot pick the wrong
 # one.
 shell = ["powershell", "-NoProfile", "-Command"]
@@ -62,7 +62,7 @@ percentage = 100
     'ShowPreview(mutagen sync list -l {name})',
 ]
 
-"@copy_all" = [
+"@copy (all)" = [
     "#copy conflicts",
     '''CopyAsync(#!lua
 local argv = { "sync", "list" }
@@ -127,7 +127,7 @@ os.exit(proc.run("python", args).code)
     "Reload",
 ]
 
-"@resolve-alpha" = [
+"@resolve alpha" = [
     "#resolve all conflicts (favor Alpha)",
     '''ExecuteOrConfirm(#!lua
 local args = { path.join(path.parent(env.MM_OVERRIDE), "mutagen_resolve.py"), "--favor", "alpha" }
@@ -138,7 +138,7 @@ os.exit(proc.run("python", args).code)
     "Reload",
 ]
 
-"@resolve-beta" = [
+"@resolve beta" = [
     "#resolve all conflicts (favor Beta)",
     '''ExecuteOrConfirm(#!lua
 local args = { path.join(path.parent(env.MM_OVERRIDE), "mutagen_resolve.py"), "--favor", "beta" }
@@ -155,6 +155,6 @@ os.exit(proc.run("python", args).code)
 "alt-r" = "@resume"
 "alt-shift-r" = "@reset"
 "alt-c" = "@clean"
-"alt-a" = "@resolve-alpha"
-"alt-b" = "@resolve-beta"
+"alt-a" = "@resolve alpha"
+"alt-b" = "@resolve beta"
 "ctrl-d" = "@rm"

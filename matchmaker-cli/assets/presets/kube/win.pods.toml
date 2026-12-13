@@ -31,7 +31,7 @@ frame = { title = "Container Logs" }
 # Navigation
 "@accept" = "@exec"
 "@return" = "Accept"
-"@open" = "@logs_editor"
+"@open" = "@logs editor"
 
 # --- Actions ---
 "Start" = '''Transform(#!lua
@@ -45,7 +45,7 @@ kubectl exec -it --namespace {namespace} {name} -- bash
 if ($LASTEXITCODE -ne 0) { kubectl exec -it --namespace {namespace} {name} -- sh }
 )'''
 
-"@logs_editor" = '''Execute(
+"@logs editor" = '''Execute(
 $tmp = New-TemporaryFile
 $logs = kubectl logs --all-containers --namespace {namespace} {name} | Out-String
 # The editor opens the log file: write it as UTF-8 without a BOM

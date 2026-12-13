@@ -14,7 +14,7 @@ directory = { value = '#!lua return (proc.run("git", { "rev-parse", "--show-topl
 "alt-l" = "@log"
 
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 
 # `{+1}` expands to one quoted argument per selection, so the scriptblock gets
 # them as `$args`: one selection diffs against the current item, two against

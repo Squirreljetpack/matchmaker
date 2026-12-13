@@ -127,7 +127,7 @@ frame = { title = "Open Ports" }
     done
 )
 '''
-"@reload_2" = []
+"@reload (2)" = []
 
 "@accept" = ["#print pid", "Become(printf '%s\n' {+2})"]
 "@return" = ["#print active", "Become(printf '%s\n' {+!})"]

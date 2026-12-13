@@ -137,16 +137,16 @@ prompt = "switch> "
 
 [binds]
 "@accept" = "@switch"
-"Shift-Enter" = ["@switch_silent", "Reload"] # requires keyboard enhancement
+"Shift-Enter" = ["@switch (silent)", "Reload"] # requires keyboard enhancement
 "@return" = "Accept"
 
 "@rm" = ["@delete", "Reload"]
 "ctrl-u" = ["@update", "Reload"]
-"alt-r" = ["@show_remotes"]
+"alt-r" = ["@show remotes"]
 
-"ctrl-a" = ["@add_remote", "Reload"]
-"@new" = ["@add_branch", "Reload"]
-"alt-a" = "@copy_remote"
+"ctrl-a" = ["@add remote", "Reload"]
+"@new" = ["@add branch", "Reload"]
+"alt-a" = "@copy remote"
 # restore fetch spec to defaults (i.e. after cloning with --single-branch)
 "alt-u" = [
     '#restore fetch spec',
@@ -301,7 +301,7 @@ elseif index == 3 then
 end
 )'''
 
-"@switch_silent" = '''ExecuteOrConfirm(#!lua
+"@switch (silent)" = '''ExecuteOrConfirm(#!lua
 local index = tonumber(env.MM_INDEX) or 0
 local ref = (state.current or {})[2] or ""
 local remote = env.LSREMOTE or "origin"
@@ -574,7 +574,7 @@ else
 end
 )'''
 
-"@add_remote" = '''ExecuteOrConfirm(#!lua
+"@add remote" = '''ExecuteOrConfirm(#!lua
 local remote = env.LSREMOTE or "origin"
 local function git(args) return proc.run("git", args) end
 local function check(r)
@@ -625,18 +625,18 @@ if prompt_set then
 end
 )'''
 
-"@copy_remote" = '''CopyAsync(#!lua
+"@copy remote" = '''CopyAsync(#!lua
 local r = proc.run("git", { "remote", "get-url", tostring(env.LSREMOTE or "origin") })
 return (r.stdout or "")
 )'''
-"@add_branch" = '''ExecuteOrConfirm(#!lua
+"@add branch" = '''ExecuteOrConfirm(#!lua
 local branch = input.prompt("New branch name:")
 if not branch or branch == "" then os.exit(100) end
 local r = proc.run("git", { "switch", "-c", branch })
 if not r.ok then error(r.stderr) end
 )'''
 
-"@show_remotes" = '''RunPreview(
+"@show remotes" = '''RunPreview(
 git remote | ForEach-Object {
     Write-Output "=== $_ ==="
     git remote show $_

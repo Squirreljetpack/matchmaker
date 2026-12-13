@@ -25,7 +25,7 @@ session after confirmation without deleting either endpoint's files.
 `@resolve` walks each conflict and offers to keep Alpha (the local side) or Beta
 (the remote side), show a diff, skip it, or quit; for an orphaned folder whose
 other side was deleted but which still holds untracked files, it also offers to
-delete the orphan. `@resolve-alpha` and `@resolve-beta` make the same choice for
+delete the orphan. `@resolve alpha` and `@resolve beta` make the same choice for
 every conflict without prompting per file, then flush the affected sessions. All
 three overwrite or delete files and ask for confirmation before starting.
 `@clean` only removes orphaned folders that still contain untracked or ignored

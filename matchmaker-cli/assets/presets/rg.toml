@@ -56,9 +56,9 @@ scroll_wrap = true
 "0,1^^@accept" = "Become($EDITOR {1})"
 
 # --- Scripts ---
-"Start" = "@enter_rg"
+"Start" = "@enter rg"
 # Reload on query change, disable reparsing, update bind
-"@enter_rg" = [
+"@enter rg" = [
     "Filtering(false)",
     '''Bind(QueryChange = Reload)''',
     # Prompt indicator
@@ -72,9 +72,9 @@ scroll_wrap = true
     echo "SetQuery($MM_STORE)"
     echo "Store($MM_QUERY)"
 )''',
-    "Bind(@reload = @enter_mm)",
+    "Bind(@reload = @enter mm)",
 ]
-"@enter_mm" = [
+"@enter mm" = [
     "Filtering(true)",
     "Unbind(QueryChange)",
     '''Transform(
@@ -88,5 +88,5 @@ scroll_wrap = true
     echo "Store($MM_QUERY)"
 )
 ''',
-    "Bind(@reload = @enter_rg)",
+    "Bind(@reload = @enter rg)",
 ]

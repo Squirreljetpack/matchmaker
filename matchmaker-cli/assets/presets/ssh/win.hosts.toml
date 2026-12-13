@@ -104,7 +104,7 @@ prompt = "hosts> "
 
 "@accept" = ["#ssh", "Become(ssh {host})"]
 "@return" = "Become(Write-Output {host})"
-"@open_2" = '''Become(#!lua
+"@open (2)" = '''Become(#!lua
 local cur = state.current
 if not cur then return end
 local file = cur.file

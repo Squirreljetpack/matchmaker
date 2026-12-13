@@ -153,7 +153,7 @@ prompt = "restore> "
 "@rm" = ["#stash,+squash history/drop stash/clean refs", "@clean", "Reload"]
 "ctrl-c" = "@compare"
 "alt-c" = "@diffstat"
-"alt-m" = ["@edit_msg", "Reload"]
+"alt-m" = ["@edit msg", "Reload"]
 "ctrl-e" = ["@rebase", "Reload"]
 "@rename" = ["#rename (+fixup/reorder history)", "@fixup", "Reload"]
 "ctrl-x" = "@rename"
@@ -180,7 +180,7 @@ prompt = "restore> "
 '''
 
 "@open" = "ExecuteOrConfirm($EDITOR {$1})"
-"@open_2" = []
+"@open (2)" = []
 
 "@compare" = '''RunPreview(
 set -- {+1}

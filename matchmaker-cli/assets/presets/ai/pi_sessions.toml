@@ -115,7 +115,7 @@ frame = { title = "Raw Session" }
 # --- Binds ---
 [binds]
 "@show" = '''ExecuteOrConfirm(mkdir -p $TMPdir && node "$(dirname -- "$MM_OVERRIDE")"/export-pi-session.mjs -o $TMPdir/session.html $PWD/{file} && eval $OPENcmd /tmp/pi/html/session.html)'''
-"@open_2" = 'ExecuteOrConfirm(fx {1})'
+"@open (2)" = 'ExecuteOrConfirm(fx {1})'
 "0,1^^@accept" = 'Become(cwd={dir}; cd "${cwd/#\~/$HOME}" && pi --session {id})'
 "0,1^^@return" = [
     '#fork',
@@ -124,4 +124,4 @@ frame = { title = "Raw Session" }
 "?" = "SwitchPreview"
 "@rm" = ["ExecuteAsync(rm -- {+file})", "Reload"]
 "@copy" = "CopyAsync(printf '%s\n' {+id})"
-"@copy_all" = "CopyAsync(printf '%s\n' {+file})"
+"@copy (all)" = "CopyAsync(printf '%s\n' {+file})"

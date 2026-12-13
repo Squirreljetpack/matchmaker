@@ -65,8 +65,8 @@ frame = { title = "Fields & Notes" }
         rbw get {id}
     )''',
 ]
-"@copy_user" = ["#copy username", "CopyAsync(printf '%s\n' {user})"]
-"@copy_otp" = ["#copy TOTP", "CopyAsync(rbw code {id})"]
+"@copy user" = ["#copy username", "CopyAsync(printf '%s\n' {user})"]
+"@copy otp" = ["#copy TOTP", "CopyAsync(rbw code {id})"]
 "@sync" = ["#sync vault", "ExecuteOrConfirm(rbw sync)"]
 "@open" = [
     "#open URL",

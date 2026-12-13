@@ -4,15 +4,15 @@
 show = true
 
 [binds]
-"alt-c" = "@follow_logs"
-"ctrl-y" = "@copy_id"
-"alt-d" = "@show_2"
-"alt-l" = "@show_config"
-"alt-t" = "@show_stats"
+"alt-c" = "@follow logs"
+"ctrl-y" = "@copy id"
+"alt-d" = "@show (2)"
+"alt-l" = "@show config"
+"alt-t" = "@show stats"
 
 "ctrl-r" = ["@restart", "Reload"]
-"ctrl-x" = ["@toggle_start", "Reload"]
-"alt-x" = ["@toggle_pause", "Reload"]
+"ctrl-x" = ["@toggle start", "Reload"]
+"alt-x" = ["@toggle pause", "Reload"]
 
 "@copy" = "CopyAsync(echo {id})"
 "@next" = "Reload"

@@ -50,24 +50,24 @@ frame = { title = "Image Inspect" }
 "ctrl-r" = "@pull"
 "alt-r" = "@push"
 "ctrl-d" = "@rmi"
-"alt-d" = "@rmi_id"
-"alt-s" = "@save_tar"
-"ctrl-n" = "@copy_tag"
-"alt-n" = "@rename_tag"
-"ctrl-t" = "@new_tag"
+"alt-d" = "@rmi id"
+"alt-s" = "@save tar"
+"ctrl-n" = "@copy tag"
+"alt-n" = "@rename tag"
+"ctrl-t" = "@new tag"
 "alt-t" = "@retag"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd image inspect {id} | PG_LANG=json mm pager)"
+"@config exec" = "Execute($DOCKERcmd image inspect {id} | PG_LANG=json mm pager)"
 "@stats" = "Preview($DOCKERcmd image history {id})"
 
 "@pull" = ['ExecuteOrConfirm($DOCKERcmd image pull {repo}:{tag})', "SetStatus(Pulling...)"]
 "@push" = ['ExecuteOrConfirm($DOCKERcmd image push {repo}:{tag})', "SetStatus(Pushing...)"]
 
 "@rmi" = ["ExecuteOrConfirm($DOCKERcmd image rmi {repo}:{tag})", "SetStatus(Removing...)", "Reload"]
-"@rmi_id" = ["ExecuteOrConfirm($DOCKERcmd image rmi {id})", "SetStatus(Removing by ID...)", "Reload"]
+"@rmi id" = ["ExecuteOrConfirm($DOCKERcmd image rmi {id})", "SetStatus(Removing by ID...)", "Reload"]
 
-"@save_tar" = '''ExecuteOrConfirm(
+"@save tar" = '''ExecuteOrConfirm(
         printf "Save as (filename): "
         read -r filename
         if [[ -n "$filename" ]]; then
@@ -75,7 +75,7 @@ frame = { title = "Image Inspect" }
         fi
     )'''
 
-"@copy_tag" = '''ExecuteOrConfirm(
+"@copy tag" = '''ExecuteOrConfirm(
         printf "Copy {repo}:{tag} to (new name): "
         read -r newname
         if [[ -n "$newname" ]]; then
@@ -83,7 +83,7 @@ frame = { title = "Image Inspect" }
         fi
     )'''
 
-"@rename_tag" = '''ExecuteOrConfirm(
+"@rename tag" = '''ExecuteOrConfirm(
         printf "Rename {repo}:{tag} to (new name): "
         read -r newname
         if [[ -n "$newname" ]]; then
@@ -92,7 +92,7 @@ frame = { title = "Image Inspect" }
         fi
     )'''
 
-"@new_tag" = '''ExecuteOrConfirm(
+"@new tag" = '''ExecuteOrConfirm(
         printf "New tag for {repo} -> {repo}:"
         read -r newtag
         if [[ -n "$newtag" ]]; then

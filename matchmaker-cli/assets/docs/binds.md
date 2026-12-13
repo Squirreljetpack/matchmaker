@@ -43,6 +43,7 @@ Semantic trigger names (the part after `@`) can contain:
 - Alphanumeric characters
 - Spaces
 - `-`, `_`, `.`, `:`, `/`, `+`, `@`, `$`
+- Parentheses, for modifiers and second binds: `@copy (all)`, `@open (2)`
 
 **Defining a Semantic Trigger:**
 
@@ -50,7 +51,7 @@ You define a semantic trigger by binding it to one or more actions in your confi
 
 ```toml
 [binds]
-"@my_macro" = [
+"@my macro" = [
     "ExecuteSilent(echo 'Starting...')",
     "Filtering(true)",
     "SetPrompt(working> )",
@@ -63,8 +64,8 @@ This trigger then becomes a valid action:
 
 ```toml
 [binds]
-"ctrl-x" = "@my_macro"
-"Start" = "@my_macro"
+"ctrl-x" = "@my macro"
+"Start" = "@my macro"
 ```
 
 When sharing a command-line matchmaker command, you can also define your actions using these semantic triggers, allowing consumers to use their preferred binds for similar actions across different applications.
@@ -389,8 +390,8 @@ ansi = true
 command = 'rg --column --line-number --no-heading --color=always --smart-case "$FZF_QUERY"'
 
 [binds]
-"Start" = "@enter_rg"
-"@enter_rg" = [ # Reload on query change, disable reparsing, update bind
+"Start" = "@enter rg"
+"@enter rg" = [ # Reload on query change, disable reparsing, update bind
     "Filtering(false)",
     '''Bind(QueryChange = Reload)''',
     # Prompt indicator (
@@ -403,9 +404,9 @@ command = 'rg --column --line-number --no-heading --color=always --smart-case "$
     echo "SetQuery($MM_STORE)"
     echo "Store($MM_QUERY)"
 )''',
-    "Bind(@reload = @enter_mm)",
+    "Bind(@reload = @enter mm)",
 ]
-"@enter_mm" = [
+"@enter mm" = [
     "Filtering(true)",
     "Unbind(QueryChange)",
     '''Transform(
@@ -418,7 +419,7 @@ command = 'rg --column --line-number --no-heading --color=always --smart-case "$
     echo "Store($MM_QUERY)"
 )
 ''',
-    "Bind(@reload = @enter_rg)",
+    "Bind(@reload = @enter rg)",
 ]
 
 "ctrl-r" = "@reload"

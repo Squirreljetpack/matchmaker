@@ -15,7 +15,7 @@ platform; there is no Windows implementation.
 
 Requirements on macOS: Screen Recording permission to read window titles and
 capture screenshots, and Accessibility permission to focus other applications,
-both granted to your terminal. `@copy` and `@reveal_app` use `ps` and `mdfind`;
+both granted to your terminal. `@copy` and `@reveal app` use `ps` and `mdfind`;
 the bundled `list` and `switch` helpers are arm64 builds, rebuilt from the
 `.swift` sources for another architecture.
 

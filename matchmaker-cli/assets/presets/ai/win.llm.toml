@@ -107,3 +107,5 @@ frame = { title = "Model Options" }
 
 # --- Binds ---
 [binds]
+"@set default" = "ExecuteOrConfirm(llm models default {model})"
+"Ctrl-s" = "@set default"

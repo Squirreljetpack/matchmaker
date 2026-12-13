@@ -106,7 +106,7 @@ local headers = { "[procs]", "[ports]" }
 local index = tonumber(env.MM_INDEX) or 0
 return headers[index + 1] and ("SetHeader(" .. headers[index + 1] .. ")") or ""
 )'''
-"@reload_2" = []
+"@reload (2)" = []
 
 "@accept" = ["#print pid", "Become(Write-Output {+1})"]
 "@return" = ["#print active", "Become(Write-Output {+!})"]

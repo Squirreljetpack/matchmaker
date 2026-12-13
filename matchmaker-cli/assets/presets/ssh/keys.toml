@@ -29,7 +29,7 @@ prompt = "keys> "
 [binds]
 "@accept" = ["#copy", "Copy(cat {})", "Accept"]
 "@return" = ["#copy path", "Copy(realpath {})", "Accept"]
-"@open_2" = '''Execute(priv={}; priv="${priv%%.pub}"; [[ -f $priv ]] && $EDITOR "$priv")'''
+"@open (2)" = '''Execute(priv={}; priv="${priv%%.pub}"; [[ -f $priv ]] && $EDITOR "$priv")'''
 "@next" = "BecomeSilent(mm -o ssh/known)"
 "@prev" = "BecomeSilent(mm -o ssh/hosts)"
 "@rm" = [

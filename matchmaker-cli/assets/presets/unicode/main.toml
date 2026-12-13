@@ -85,7 +85,7 @@ fi
 
 [binds]
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 
 "@show" = '''RunPreview(
     if ((MM_INDEX == 0)); then
@@ -114,9 +114,9 @@ fi
 
 "@copy" = '''CopyAsync(printf '%s' {char})'''
 
-"@copy_meta" = '''CopyAsync(printf '%s' {meta})'''
+"@copy meta" = '''CopyAsync(printf '%s' {meta})'''
 
-"@copy_all" = '''CopyAsync(
+"@copy (all)" = '''CopyAsync(
     printf '%s' {char} | LC_ALL=C od -An -v -tu1 | tr '\n' ' ' | awk '{
         for (i = 1; i <= NF; i++) {
             b = $i

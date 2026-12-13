@@ -67,7 +67,7 @@ max = 0
 "@prev" = ["#groups", "BecomeSilent(mm -o pueue/groups)"]
 "@show" = 'ShowPreview("$(dirname -- "$MM_OVERRIDE")"/pueue.py summary)'
 "@open" = ["#edit command", "ExecuteOrConfirm(pueue edit --command {id})", "Reload"]
-"@open_2" = []
+"@open (2)" = []
 
 "@pause" = ["#pause", "ExecuteOrConfirm(pueue pause {+id})", "Reload"]
 "@resume" = ["#start", "ExecuteOrConfirm(pueue start {+id})", "Reload"]

@@ -31,7 +31,7 @@ frame = { title = "Network Inspect" }
 "alt-r" = "@rm"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd network inspect {id} | PG_LANG=json mm pager)"
+"@config exec" = "Execute($DOCKERcmd network inspect {id} | PG_LANG=json mm pager)"
 "@stats" = "Preview($DOCKERcmd network inspect {id} | PG_LANG=json mm pager)"
 
 "@rm" = ["Execute($DOCKERcmd network rm {id})", "SetStatus(Removing...)", "Reload"]

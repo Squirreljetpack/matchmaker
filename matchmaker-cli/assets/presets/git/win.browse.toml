@@ -12,9 +12,9 @@
 shell = ["powershell", "-NoProfile", "-Command"]
 
 [binds]
-"ctrl-f" = ["@force_add", "Reload"]
+"ctrl-f" = ["@force add", "Reload"]
 
-"@force_add" = '''ExecuteOrConfirm(
+"@force add" = '''ExecuteOrConfirm(
 & {
     # `git add -f` every selection, then keep it ignored for the future
     $prefix = git rev-parse --show-prefix

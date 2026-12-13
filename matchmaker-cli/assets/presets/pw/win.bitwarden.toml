@@ -78,7 +78,7 @@ proc.spawn("powershell", { "-NoProfile", "-Command", "Start-Sleep -Seconds 15; S
 return r.stdout
 )''',
 ]
-"@copy_user" = [
+"@copy user" = [
     '#copy username',
     '''CopyAsync(#!lua
 local cur = state.current
@@ -86,7 +86,7 @@ if not cur then return end
 return cur.user
 )''',
 ]
-"@copy_otp" = [
+"@copy otp" = [
     "#copy TOTP",
     '''CopyAsync(#!lua
 local cur = state.current

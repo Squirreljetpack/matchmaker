@@ -53,7 +53,7 @@ return path.join(path.expand_tilde("~/.ssh"), cur[1])
 )''',
     "Accept",
 ]
-"@open_2" = '''Become(#!lua
+"@open (2)" = '''Become(#!lua
 local cur = state.current
 if not cur then return end
 local priv = cur[1]:gsub("%.pub$", "")

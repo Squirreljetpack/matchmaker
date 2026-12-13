@@ -74,4 +74,4 @@ pub fn allowed_semantic_char(c: char) -> bool {
 }
 
 // important that aliases display well, don't contain ^ (mode), " (trace), and = (PushBind)
-pub static ALLOWED_CHARS: &[char] = &[' ', '-', '_', '.', ':', '/', '+', '@', '$'];
+pub static ALLOWED_CHARS: &[char] = &[' ', '-', '_', '.', ':', '/', '+', '@', '$', '(', ')'];

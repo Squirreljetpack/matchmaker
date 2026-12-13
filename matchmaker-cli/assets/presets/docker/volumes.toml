@@ -33,7 +33,7 @@ frame = { title = "Volume Inspect" }
 "alt-c" = "@create"
 
 # --- Actions ---
-"@config_exec" = "Execute($DOCKERcmd volume inspect {name} | PG_LANG=json mm pager)"
+"@config exec" = "Execute($DOCKERcmd volume inspect {name} | PG_LANG=json mm pager)"
 "@stats" = "Preview($DOCKERcmd volume inspect {name} | PG_LANG=json mm pager)"
 
 "@rm" = ["Execute($DOCKERcmd volume rm {name})", "SetStatus(Removing...)", "Reload"]

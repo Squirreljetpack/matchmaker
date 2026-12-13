@@ -298,14 +298,14 @@ for ($i = 1; $i -lt 6; $i++) {
 Write-Output (Format-Row $totals)
 )'''
 "@open" = ["#edit command", "ExecuteOrConfirm(pueue edit --command {id})", "Reload"]
-"@open_2" = []
+"@open (2)" = []
 
 "@pause" = ["#pause", "ExecuteOrConfirm(pueue pause {+id})", "Reload"]
 "@resume" = ["#start", "ExecuteOrConfirm(pueue start {+id})", "Reload"]
 "@restart" = ["#restart", "ExecuteOrConfirm(pueue restart -ik {+id})", "Reload"]
-"@kill" = ["#kill", "ExecuteOrConfirm(pueue kill {+id})", "@wait_stopped", "Reload"]
-"@kill9" = ["#kill -9", "ExecuteOrConfirm(pueue kill -s SIGKILL {+id})", "@wait_stopped", "Reload"]
-"@wait_stopped" = '''Execute(#!lua
+"@kill" = ["#kill", "ExecuteOrConfirm(pueue kill {+id})", "@wait (stopped)", "Reload"]
+"@kill9" = ["#kill -9", "ExecuteOrConfirm(pueue kill -s SIGKILL {+id})", "@wait (stopped)", "Reload"]
+"@wait (stopped)" = '''Execute(#!lua
 -- pueue only marks a killed task done once its process is reaped, so a Reload
 -- straight after `pueue kill` would still show it as running
 local ids = {}

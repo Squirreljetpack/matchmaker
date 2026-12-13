@@ -29,7 +29,7 @@ show = true
 "F5" = ["@refresh", "Reload"]
 
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 "@return" = "Accept"
 "@copy" = '''CopyAsync(#!lua
 local names = {}

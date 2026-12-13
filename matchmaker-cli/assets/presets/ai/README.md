@@ -54,6 +54,8 @@ it can be used in a pipeline:
 llm -m "$(mm -o ai/llm)" "Summarize this"
 ```
 
+`@set default` (`ctrl-s`) runs `llm models default` on the selected row.
+
 ![llm model picker](./.README.assets/llm-model-picker.png)
 
 ### `pi_extensions`

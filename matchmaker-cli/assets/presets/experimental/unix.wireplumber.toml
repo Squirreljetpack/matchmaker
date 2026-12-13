@@ -120,14 +120,14 @@ frame = { title = "Raw Inspect" }
 
 [binds]
 "ctrl-m" = ["@mute", "Reload"]
-"ctrl-up" = ["@vol_up", "Reload"]
-"ctrl-down" = ["@vol_down", "Reload"]
-"alt-k" = ["@vol_up", "Reload"]
-"alt-j" = ["@vol_down", "Reload"]
+"ctrl-up" = ["@vol up", "Reload"]
+"ctrl-down" = ["@vol down", "Reload"]
+"alt-k" = ["@vol up", "Reload"]
+"alt-j" = ["@vol down", "Reload"]
 
 "@accept" = ["#set default", "ExecuteOrConfirm(wpctl set-default {id})", "Reload"]
 "@return" = "Accept"
 "@mute" = ["#toggle mute", "ExecuteOrConfirm(wpctl set-mute {id} toggle)"]
-"@vol_up" = ["#volume +5%", "ExecuteOrConfirm(wpctl set-volume -l 1.5 {id} 5%+)"]
-"@vol_down" = ["#volume -5%", "ExecuteOrConfirm(wpctl set-volume {id} 5%-)"]
+"@vol up" = ["#volume +5%", "ExecuteOrConfirm(wpctl set-volume -l 1.5 {id} 5%+)"]
+"@vol down" = ["#volume -5%", "ExecuteOrConfirm(wpctl set-volume {id} 5%-)"]
 "@copy" = "CopyAsync(printf '%s\n' {id})"

@@ -28,7 +28,7 @@ Execute(
     "Reload",
 ]
 
-"@open_2" = '''
+"@open (2)" = '''
 Become(
   file={file}
   [[ "$MM_PREVIEW_INDEX" == "1" ]] && flags="--cached" || flags=""

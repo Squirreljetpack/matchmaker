@@ -674,7 +674,7 @@ impl FromStr for TriggerKind {
                 return Ok(TriggerKind::Semantic(s.to_string()));
             } else if !s.is_empty() {
                 return Err(format!(
-                    "Invalid semantic trigger name: @{s}. Allowed characters are alphanumeric, space, and -_.:/+$@"
+                    "Invalid semantic trigger name: @{s}. Allowed characters are alphanumeric, space, and -_.:/+$@()"
                 ));
             }
         }

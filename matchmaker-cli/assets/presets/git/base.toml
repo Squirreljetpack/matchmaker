@@ -9,7 +9,7 @@ directory = { value = "git rev-parse --show-toplevel", exec = true, force = true
 "alt-l" = "@log"
 
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 
 "@diff" = '''Execute(
 set -- {+1}

@@ -157,12 +157,12 @@ frame = { title = "Processes" }
 "alt-r" = ["@rm", "Reload"]
 
 # --- Scripts ---
-"@follow_logs" = 'Preview(& {tool} container logs -f -t {id})'
-"@show_2" = ['#diff', 'Preview(& {tool} container diff {id})']
-"@show_stats" = 'Preview(& {tool} container stats {id})'
+"@follow logs" = 'Preview(& {tool} container logs -f -t {id})'
+"@show (2)" = ['#diff', 'Preview(& {tool} container diff {id})']
+"@show stats" = 'Preview(& {tool} container stats {id})'
 
 "@restart" = ['Execute(& {tool} container restart {id})', 'SetStatus(Restarting...)']
-"@toggle_start" = '''Execute(#!lua
+"@toggle start" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local state_now = c.state or ""
@@ -172,7 +172,7 @@ local r = proc.run(c.tool, { "container", action, c.id })
 if not r.ok then error(r.stderr) end
 )'''
 
-"@toggle_pause" = '''Execute(#!lua
+"@toggle pause" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local action = "pause"

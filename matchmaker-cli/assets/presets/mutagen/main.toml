@@ -55,7 +55,7 @@ percentage = 100
     'ShowPreview(mutagen sync list -l {name})',
 ]
 
-"@copy_all" = [
+"@copy (all)" = [
     "#copy conflicts",
     '''CopyAsync(mutagen sync list {+name} --template '{{range .}}{{range .SessionState.Conflicts}}{{if .Root}}{{.Root}}{{"\n"}}{{end}}{{range .AlphaChanges}}{{if .Path}}{{.Path}}{{"\n"}}{{end}}{{end}}{{range .BetaChanges}}{{if .Path}}{{.Path}}{{"\n"}}{{end}}{{end}}{{end}}{{end}}')''',
 ]
@@ -116,13 +116,13 @@ esac
     "Reload",
 ]
 
-"@resolve-alpha" = [
+"@resolve alpha" = [
     "#resolve all conflicts (favor Alpha)",
     '''ExecuteOrConfirm("$(dirname -- "$MM_OVERRIDE")"/mutagen_resolve.py --favor alpha {+name})''',
     "Reload",
 ]
 
-"@resolve-beta" = [
+"@resolve beta" = [
     "#resolve all conflicts (favor Beta)",
     '''ExecuteOrConfirm("$(dirname -- "$MM_OVERRIDE")"/mutagen_resolve.py --favor beta {+name})''',
     "Reload",
@@ -135,6 +135,6 @@ esac
 "alt-shift-r" = "@reset"
 "alt-c" = "@clean"
 "alt-v" = "@resolve"
-"alt-a" = "@resolve-alpha"
-"alt-b" = "@resolve-beta"
+"alt-a" = "@resolve alpha"
+"alt-b" = "@resolve beta"
 "ctrl-d" = "@rm"

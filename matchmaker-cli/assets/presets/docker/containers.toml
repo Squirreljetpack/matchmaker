@@ -49,12 +49,12 @@ frame = { title = "Processes" }
 "ctrl-m" = "@mount"
 
 # --- Scripts ---
-"@follow_logs" = 'Preview("$DOCKERcmd" logs -f -t {id})'
-"@show_2" = ['#diff', 'Preview("$DOCKERcmd" diff {id})']
-"@show_stats" = 'Preview("$DOCKERcmd" stats {id})'
+"@follow logs" = 'Preview("$DOCKERcmd" logs -f -t {id})'
+"@show (2)" = ['#diff', 'Preview("$DOCKERcmd" diff {id})']
+"@show stats" = 'Preview("$DOCKERcmd" stats {id})'
 
 "@restart" = ['Execute("$DOCKERcmd" restart {id})', "SetStatus(Restarting...)"]
-"@toggle_start" = '''Execute(
+"@toggle start" = '''Execute(
     if [[ {state} == exited || {state} == created ]]; then
         "$DOCKERcmd" start {id}
     else
@@ -62,7 +62,7 @@ frame = { title = "Processes" }
     fi
 )'''
 
-"@toggle_pause" = '''Execute(
+"@toggle pause" = '''Execute(
     if [[ {state} == paused ]]; then
         "$DOCKERcmd" unpause {id}
     else

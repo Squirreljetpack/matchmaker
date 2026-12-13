@@ -5,8 +5,10 @@ use std::{
 
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::utils::string::allowed_semantic_char;
-use crate::{SSS, utils::serde::StringOrVec};
+use crate::{
+    SSS,
+    utils::{serde::StringOrVec, string::allowed_semantic_char},
+};
 
 /// Bindable actions
 /// # Additional

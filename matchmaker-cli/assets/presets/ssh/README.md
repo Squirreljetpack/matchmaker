@@ -25,7 +25,7 @@ Browse the hosts defined in your SSH configuration.
 
 Reads `~/.ssh/config`, `~/.ssh/config.d/*`, and `/etc/ssh/ssh_config`, skipping
 wildcards and duplicate names. Each row is one host; `<enter>` runs
-`ssh <host>` and `@return` prints its name. `@open_2` opens the defining config
+`ssh <host>` and `@return` prints its name. `@open (2)` opens the defining config
 file in `$EDITOR`, and `@test` runs `ssh -vT` for authentication details. The
 previews show the resolved configuration (`ssh -G`), a connectivity check, and
 the host keys from `ssh-keyscan`; definitions split across several blocks are
@@ -38,7 +38,7 @@ Browse the public keys in `~/.ssh`.
 
 Each row is a `*.pub` file; the preview shows the key and its SHA256 fingerprint
 from `ssh-keygen -lf`. `<enter>` copies the public key and exits, `@return`
-copies its absolute path, and `@open_2` edits the matching private key. `@rm`
+copies its absolute path, and `@open (2)` edits the matching private key. `@rm`
 permanently deletes both key files after a typed confirmation. `@next` opens
 `known`, and `@prev` returns to `hosts`.
 
@@ -62,7 +62,7 @@ CLI, and `@prev` returns to `keys`.
 Browse machines on your tailnet and connect to them.
 
 Rows come from `tailscale status`. `<enter>` prints the selected IP, `@open` runs
-`tailscale ssh <hostname>`, and `@open_2` opens the machine list in the admin
+`tailscale ssh <hostname>`, and `@open (2)` opens the machine list in the admin
 console. `ctrl-n` shows `tailscale netcheck`; the other preview tabs show
 `tailscale ping` and the tailnet status JSON. `@next` wraps around to `hosts`,
 and `@prev` returns to `known`.

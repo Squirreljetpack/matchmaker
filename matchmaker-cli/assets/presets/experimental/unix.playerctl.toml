@@ -91,24 +91,24 @@ frame = { title = "Raw Metadata" }
 # --- Binds ---
 
 [binds]
-"ctrl-n" = ["@next_track", "Reload"]
-"ctrl-p" = ["@prev_track", "Reload"]
+"ctrl-n" = ["@next track", "Reload"]
+"ctrl-p" = ["@prev track", "Reload"]
 "ctrl-x" = ["@stop", "Reload"]
 "ctrl-m" = ["@mute", "Reload"]
-"ctrl-up" = ["@vol_up", "Reload"]
-"ctrl-down" = ["@vol_down", "Reload"]
-"alt-k" = ["@vol_up", "Reload"]
-"alt-j" = ["@vol_down", "Reload"]
-"alt-f" = ["@seek_fwd", "Reload"]
-"alt-b" = ["@seek_back", "Reload"]
+"ctrl-up" = ["@vol up", "Reload"]
+"ctrl-down" = ["@vol down", "Reload"]
+"alt-k" = ["@vol up", "Reload"]
+"alt-j" = ["@vol down", "Reload"]
+"alt-f" = ["@seek fwd", "Reload"]
+"alt-b" = ["@seek back", "Reload"]
 
 "@accept" = ["#play/pause", "ExecuteAsync(playerctl -p {player} play-pause)", "Reload"]
 "@return" = "Accept"
-"@next_track" = ["#next track", "ExecuteAsync(playerctl -p {player} next)"]
-"@prev_track" = ["#previous track", "ExecuteAsync(playerctl -p {player} previous)"]
+"@next track" = ["#next track", "ExecuteAsync(playerctl -p {player} next)"]
+"@prev track" = ["#previous track", "ExecuteAsync(playerctl -p {player} previous)"]
 "@stop" = ["#stop", "ExecuteAsync(playerctl -p {player} stop)"]
-"@vol_up" = ["#volume +5%", "ExecuteAsync(playerctl -p {player} volume 0.05+)"]
-"@vol_down" = ["#volume -5%", "ExecuteAsync(playerctl -p {player} volume 0.05-)"]
+"@vol up" = ["#volume +5%", "ExecuteAsync(playerctl -p {player} volume 0.05+)"]
+"@vol down" = ["#volume -5%", "ExecuteAsync(playerctl -p {player} volume 0.05-)"]
 "@mute" = [
     "#mute/unmute",
     '''ExecuteAsync(
@@ -120,7 +120,7 @@ frame = { title = "Raw Metadata" }
         fi
     )''',
 ]
-"@seek_fwd" = ["#seek +10s", "ExecuteAsync(playerctl -p {player} position 10+)"]
-"@seek_back" = ["#seek -10s", "ExecuteAsync(playerctl -p {player} position 10-)"]
+"@seek fwd" = ["#seek +10s", "ExecuteAsync(playerctl -p {player} position 10+)"]
+"@seek back" = ["#seek -10s", "ExecuteAsync(playerctl -p {player} position 10-)"]
 "@copy" = "CopyAsync(printf '%s\n' {title})"
-"@copy_all" = "CopyAsync(printf '%s - %s\n' {artist} {title})"
+"@copy (all)" = "CopyAsync(printf '%s - %s\n' {artist} {title})"

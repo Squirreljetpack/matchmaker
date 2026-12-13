@@ -47,7 +47,7 @@ FS_OPTS='opener=ob-open' fs
 ]
 
 "@open" = "ExecuteSilent(eval $OPENcmd {+file})"
-"@open_2" = "ExecuteSilent(fs :tool lessfilter edit {file})"
+"@open (2)" = "ExecuteSilent(fs :tool lessfilter edit {file})"
 "ctrl-d" = ["#reveal", "ExecuteSilent(eval $OPENcmd $(dirname -- {+file}))"]
 "@copy" = "CopyAsync(echo {file})"
 "Start" = 'ToggleExitFirst(false)'

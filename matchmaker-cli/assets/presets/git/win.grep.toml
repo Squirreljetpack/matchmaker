@@ -102,7 +102,7 @@ prompt = "grep> "
 
 [binds]
 "@reload" = []
-"@reload_2" = []
+"@reload (2)" = []
 "@next" = '''BecomeSilent(#!lua
 if proc.run("git", { "status", "--porcelain" }).stdout:match("^%s*$") then
     proc.exec("mm", { "-o", "git/restore" })

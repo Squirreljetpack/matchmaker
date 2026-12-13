@@ -206,7 +206,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 node (Join-Path (Split-Path -Parent $env:MM_OVERRIDE) 'export-pi-session.mjs') -o (Join-Path $dir 'session.html') (Join-Path $PWD '{file}')
 if ($LASTEXITCODE -eq 0) { Start-Process (Join-Path $dir 'session.html') }
 )'''
-"@open_2" = '''ExecuteOrConfirm(fx {1})'''
+"@open (2)" = '''ExecuteOrConfirm(fx {1})'''
 "0,1^^@accept" = '''Become(
 $d = {dir}
 if ($d -eq '~') { $d = $env:USERPROFILE } elseif ($d -like '~*') { $d = $env:USERPROFILE + $d.Substring(1) }
@@ -229,7 +229,7 @@ local ids = {}
 for _, item in ipairs(state.selected) do ids[#ids + 1] = item.id end
 return table.concat(ids, " ")
 )'''
-"@copy_all" = '''CopyAsync(#!lua
+"@copy (all)" = '''CopyAsync(#!lua
 local files = {}
 for _, item in ipairs(state.selected) do files[#files + 1] = item.file end
 return table.concat(files, " ")

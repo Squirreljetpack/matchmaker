@@ -170,9 +170,9 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 "ctrl-p" = "ShowPreview"
 "ctrl-shift-l" = "RunPreview"
 "ctrl-o" = "@open"
-"alt-o" = "@open_2"
+"alt-o" = "@open (2)"
 "ctrl-r" = "@reload"
-"ctrl-shift-r" = "@reload_2"
+"ctrl-shift-r" = "@reload (2)"
 "alt-[" = "@prev"
 "alt-]" = "@next"
 "ctrl-shift-p" = "@prev" # requires keyboard enhancement
@@ -191,7 +191,7 @@ if p == "" then os.exit(1) end
 os.execute(string.format("%q %q", os.getenv("EDITOR"), p))
 )''',
 ]
-"{file}^^@open_2" = '''Become(#!lua
+"{file}^^@open (2)" = '''Become(#!lua
 local p = (state.current or {}).file or ""
 if p == "" then return end
 local argv = util.split_args(os.getenv("EDITOR") or "")
@@ -207,18 +207,18 @@ proc.exec(prog, argv)
 
 # Printing
 "alt-p" = "@print"
-"alt-shift-p" = "@print_2"
+"alt-shift-p" = "@print (2)"
 "ctrl-y" = "@copy"
-"ctrl-shift-y" = "@copy_all" # requires keyboard enhancement
-"alt-shift-y" = "@copy_all"
-"alt-y" = "@copy_active"
+"ctrl-shift-y" = "@copy (all)" # requires keyboard enhancement
+"alt-shift-y" = "@copy (all)"
+"alt-y" = "@copy (active)"
 
 "@print" = "Print({-})"
-"@print_2" = ["#print active", "Print({-!})"]
+"@print (2)" = ["#print active", "Print({-!})"]
 "@copy" = '''CopyAsync(#!lua local t = {}
 for _, it in ipairs(state.selected) do t[#t + 1] = it[1] end
 return table.concat(t, "\n"))'''
-"@copy_all" = '''CopyAsync(#!lua return state.raw or "")'''
-"@copy_active" = '''CopyAsync(#!lua local a = state.active; local t = {}
+"@copy (all)" = '''CopyAsync(#!lua return state.raw or "")'''
+"@copy (active)" = '''CopyAsync(#!lua local a = state.active; local t = {}
 for _, it in ipairs(state.selected) do if it[a] then t[#t + 1] = it[a] end end
 return table.concat(t, "\n"))'''

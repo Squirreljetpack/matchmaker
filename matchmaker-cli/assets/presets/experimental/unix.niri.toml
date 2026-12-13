@@ -91,7 +91,7 @@ frame = { title = "Details" }
 
 [binds]
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 
 "@accept" = [
     "#run action / focus window / switch workspace",

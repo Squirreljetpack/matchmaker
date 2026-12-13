@@ -786,14 +786,14 @@ mod tests {
             _ => panic!(),
         }
 
-        let push_inner = match Action::<MMAction>::from_str("PushBind(ctrl-r = @enter_mm)").unwrap()
+        let push_inner = match Action::<MMAction>::from_str("PushBind(ctrl-r = @enter mm)").unwrap()
         {
             Action::Custom(MMAction::PushBind(s)) => s,
             _ => panic!(),
         };
 
         let (_trigger, action) = parse_push_bind_parts(&push_inner).unwrap();
-        assert_eq!(action, Action::Semantic("enter_mm".into()));
+        assert_eq!(action, Action::Semantic("enter mm".into()));
     }
 
     #[cfg(feature = "mlua")]

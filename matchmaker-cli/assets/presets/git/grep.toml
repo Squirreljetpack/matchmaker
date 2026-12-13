@@ -87,7 +87,7 @@ prompt = "grep> "
 
 [binds]
 "@reload" = []
-"@reload_2" = []
+"@reload (2)" = []
 "@next" = '''BecomeSilent(
 if [ -z "$(git status --porcelain)" ]; then
     mm -o git/restore

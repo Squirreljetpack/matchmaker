@@ -32,7 +32,7 @@ include Nerd Font glyphs in `unicode.zst`, `--locale <tag>` (such as `de`,
 CLDR keywords. Upstream downloads are cached under `.cache`.
 
 The picker starts on the `unicode>` tab and cycles between `unicode>` and
-`emoji>` with `@reload` and `@reload_2`. Each row has four columns: `char`,
+`emoji>` with `@reload` and `@reload (2)`. Each row has four columns: `char`,
 `name`, `cat`, and `meta`. On the Unicode tab, `cat` is the Unicode General
 Category (such as `Math_Symbol` or `Uppercase_Letter`) and `meta` holds any
 LaTeX command, HTML entity, Nerd Font tag, or CLDR keywords. On the emoji tab,
@@ -43,9 +43,9 @@ and parsed metadata fields. `@show` lists the Unicode category names on the
 Unicode tab and the group, subgroup, and keywords on the emoji tab.
 
 `<enter>` copies the selected character or emoji to the clipboard and exits, and
-`@copy` copies it without quitting. `@copy_all` copies Go/Rust-style
+`@copy` copies it without quitting. `@copy (all)` copies Go/Rust-style
 `\u{...}` escapes for every code point in the character or multi-codepoint
-emoji sequence, and `@copy_meta` copies the `meta` field.
+emoji sequence, and `@copy meta` copies the `meta` field.
 
 ![Unicode character picker](./.README.assets/unicode-picker.png)
 

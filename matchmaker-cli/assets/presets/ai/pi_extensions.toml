@@ -132,7 +132,7 @@ editor = os.environ.get("EDITOR", "nano")
 target = Path("~/.pi/agent/settings.json").expanduser()
 subprocess.run([*shlex.split(editor), str(target)])
 )'''
-"@open_2" = '''Execute(
+"@open (2)" = '''Execute(
 import os, subprocess, shlex
 from pathlib import Path
 

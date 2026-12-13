@@ -27,7 +27,7 @@ demand when copying or when explicitly revealed with `@show`.
 `<enter>` copies the password and exits; `@copy` (`ctrl-y`) copies it without
 quitting. Both schedule a 15-second background clipboard clear when `wl-copy`,
 `pbcopy`, or `xclip` is available, and `@clear` (`ctrl-k`) clears the clipboard
-immediately. `@copy_user` (`alt-u`) copies the username, `@copy_otp` (`ctrl-t`)
+immediately. `@copy user` (`alt-u`) copies the username, `@copy otp` (`ctrl-t`)
 copies the current TOTP code, `@open` opens the entry's first URL in your
 browser, and `@return` (`alt-enter`) prints the item ID.
 

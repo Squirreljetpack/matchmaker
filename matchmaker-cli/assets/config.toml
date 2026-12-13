@@ -170,9 +170,9 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 "ctrl-p" = "ShowPreview"
 "ctrl-shift-l" = "RunPreview"
 "ctrl-o" = "@open"
-"alt-o" = "@open_2"
+"alt-o" = "@open (2)"
 "ctrl-r" = "@reload"
-"ctrl-shift-r" = "@reload_2"
+"ctrl-shift-r" = "@reload (2)"
 "alt-[" = "@prev"
 "alt-]" = "@next"
 "ctrl-shift-p" = "@prev" # requires keyboard enhancement
@@ -187,7 +187,7 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 # presets without one leave `@open` undefined, keeping ctrl-o / alt-o out of
 # the help page
 "{file}^^@open" = ["#open in editor", "ExecuteOrConfirm($EDITOR -- {file})"]
-"{file}^^@open_2" = ["#replace with editor", "Become($EDITOR -- {file})"]
+"{file}^^@open (2)" = ["#replace with editor", "Become($EDITOR -- {file})"]
 "@reload" = "Reload"
 # "@next" = ["ReloadNext", "Cancel"] # see mm --doc binds
 # "@prev" = ["ReloadPrev", "Cancel"]
@@ -195,14 +195,14 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 
 # Printing
 "alt-p" = "@print"
-"alt-shift-p" = "@print_2"
+"alt-shift-p" = "@print (2)"
 "ctrl-y" = "@copy"
-"ctrl-shift-y" = "@copy_all" # requires keyboard enhancement
-"alt-shift-y" = "@copy_all"
-"alt-y" = "@copy_active"
+"ctrl-shift-y" = "@copy (all)" # requires keyboard enhancement
+"alt-shift-y" = "@copy (all)"
+"alt-y" = "@copy (active)"
 
 "@print" = "Print({-})"
-"@print_2" = ["#print active", "Print({-!})"]
+"@print (2)" = ["#print active", "Print({-!})"]
 "@copy" = "CopyAsync(printf '%s\n' {+0})"
-"@copy_all" = "CopyAsync(printf {})"
-"@copy_active" = "CopyAsync(printf '%s\n' {+!})"
+"@copy (all)" = "CopyAsync(printf {})"
+"@copy (active)" = "CopyAsync(printf '%s\n' {+!})"

@@ -40,7 +40,7 @@ Use section comments to separate the input, UI, preview, and action portions. Ke
 - Use `start.input_separator` when input items are separated by something other than newlines.
 - Use `[envs]` for stable values shared by commands. An environment entry can also be command-backed with `value = ...`, `exec = true`, and `force = true` when deriving the value or requiring it to exist is intentional.
 - Use `columns.split` (`'\t'`, `csv`, `tsv`, or a regex) when rows contain multiple fields. Give important fields names with `columns.names`; names must be alphanumeric.
-- Put file paths in column 1 (a hidden column is fine): default binds such as `@open` act on `{1}`, so rows carry their editable/openable file there even when it is not displayed. Name that column `file`; the Lua-flavored default configs make `@open` prefer a nonempty `file` column over `{1}`.
+- Put file paths in column 1 (a hidden column is fine) and name the column `file`: the defaults' editor binds (`@open`, `@open (2)`) are `{file}^^trigger` binds on `state.current.file`, and a `{name}^^` bind loads ungated only when a column with that name exists (dropped otherwise), so `ctrl-o`/`alt-o` vanish from help for presets without a `file` column. Override them with plain `@open`/`@open (2)` keys: preset binds merge after the defaults and the gated default strips to a plain bind. The Lua-flavored defaults implement both in Lua via `proc.exec`.
 - Column order is load-bearing: reordering fields means updating `[header].content` entries, `columns.default`, positional templates (`{2}`, ...), and field order plus dedup/sort keys in any producing script.
 - Set `matcher.trim`, `matcher.ansi`, and `start.skip_invalid_lines` deliberately rather than relying on defaults.
 - Choose an explicit `start.output_template`, `start.output_separator`, or `start.on_accept` when the accepted value should differ from the displayed row.
@@ -107,7 +107,7 @@ rg.toml               win.rg.toml
 zellij/unix.session.toml
 ```
 
-The prefixes are `win.`, `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm preset --list` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm preset --download` resolve to this platform's spelling first and the plain file last. A preset that exists for one OS only may live in that OS's folder (`macos/`, `linux/`, `win/`) instead: `-o <name>` and `mm preset <name>` fall back to this platform's folder, and `mm preset --list` hides the folders of other platforms. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
+The prefixes are `win.` (also accepted as `windows.`), `macos.`, `linux.` and `unix.` (both unixes). A platform keeps the files prefixed for itself and ignores the others: `mm preset --list` lists one entry per preset (the variant shadows the plain file), and `-o <name>`, `base =` and `mm preset --download` resolve to this platform's spelling first and the plain file last. A preset that exists for one OS only may live in that OS's folder (`macos/`, `linux/`, `win/`) instead: `-o <name>` and `mm preset <name>` fall back to this platform's folder, and `mm preset --list` hides the folders of other platforms. Inside a prefixed file, write references so they read correctly after a download, which strips the prefix (`base = "base.toml"`). `base.toml` stays unselectable under any prefix, and a folder such as `themes/` is represented by its `main.toml`.
 
 Shell payloads need a pin, because an empty `shell` falls to a startup heuristic that can find `cmd.exe` instead of PowerShell:
 
@@ -136,8 +136,8 @@ Using semantic aliases for workflows creates self-documenting binds:
 
 ```toml
 [binds]
-"ctrl-r" = "@reload-source" # help shows: ctrl-r = @reload-source
-"@reload-source" = ["Reload", "Cancel"]
+"ctrl-r" = "@reload source" # help shows: ctrl-r = @reload source
+"@reload source" = ["Reload", "Cancel"]
 "?" = "SwitchPreview"
 ```
 
@@ -157,6 +157,7 @@ Guidelines:
 - Use `ExecuteSilent`/`ExecuteAsync` when detached or asynchronous behavior is intentional.
 - Make destructive operations opt-in and obvious. Confirm the exact selected paths before using `rm`, overwriting files, or changing persistent configuration.
 - Keep aliases composable. A key should trigger an alias when the same workflow may later be attached to another key, event, or interaction region.
+- Prefer to separate alias words with spaces (`@reload source`, `@add branch`) put a trailing modifier in parentheses (`@open (2)`, `@copy (all)`, `@switch (silent)`). Alias names accept alphanumerics plus `-_.:/+@$()`.
 - Reuse the default config's semantic aliases (`@accept`, `@open`, `@rm`, `@copy`, `@next`, ...) instead of redefining standard workflows; define a bind only when behavior differs from the default.
 - If you can send key inputs, `mm --test-keys` will output the name of actual key events.
 
@@ -252,4 +253,5 @@ Use a temporary `HOME`, settings directory, and input file for tests that mutate
 - **A command works on Linux but not macOS:** it depends on GNU utilities, Bash-only syntax, or a non-portable `stat`/`sed`/`grep` flag.
 - **A script works from the terminal but fails under mm:** it was written for one interpreter while the payload runs it under another (the configured shell); reference it as `@./script` so its shebang selects the interpreter.
 - **A bind shows raw shell in help output:** give the action array a leading `#description` trace.
+- **`ctrl-o` / `alt-o` do nothing and appear nowhere in help:** the preset has no column named `file`, so the gated editor binds are inactive. Name the path column `file`, or define your own binds.
 - **A command works only in one environment:** document its required tools, shell, variables, working directory, and config files, or provide a fallback.

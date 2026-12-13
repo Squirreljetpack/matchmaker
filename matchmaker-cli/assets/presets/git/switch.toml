@@ -101,16 +101,16 @@ prompt = "switch> "
 
 [binds]
 "@accept" = "@switch"
-"Shift-Enter" = ["@switch_silent", "Reload"] # requires keyboard enhancement
+"Shift-Enter" = ["@switch (silent)", "Reload"] # requires keyboard enhancement
 "@return" = "Accept"
 
 "@rm" = ["@delete", "Reload"]
 "ctrl-u" = ["Toast(update: running)", "@update", "Toast(update: done)", "Reload"]
-"alt-r" = ["@show_remotes"]
+"alt-r" = ["@show remotes"]
 
-"ctrl-a" = ["@add_remote", "Toast(remote: saved)", "Reload"]
-"@new" = ["@add_branch", "Reload"]
-"alt-a" = "@copy_remote"
+"ctrl-a" = ["@add remote", "Toast(remote: saved)", "Reload"]
+"@new" = ["@add branch", "Reload"]
+"alt-a" = "@copy remote"
 # restore fetch spec to defaults (i.e. after cloning with --single-branch)
 "alt-u" = [
     '#restore fetch spec',
@@ -252,7 +252,7 @@ esac
 )
 '''
 
-"@switch_silent" = '''ExecuteOrConfirm(
+"@switch (silent)" = '''ExecuteOrConfirm(
 set -e
 case "$MM_INDEX" in
 0)
@@ -645,7 +645,7 @@ esac
 )
 '''
 
-"@add_remote" = '''ExecuteOrConfirm(
+"@add remote" = '''ExecuteOrConfirm(
 set -e
 
 remote="$(eval "$LSREMOTE")"
@@ -697,13 +697,13 @@ if $prompt_set && [ -n "$current_branch" ]; then
 fi
 )'''
 
-"@copy_remote" = '''CopyAsync(
+"@copy remote" = '''CopyAsync(
 remote="$(eval "$LSREMOTE")"
 git remote get-url "$remote"
 )
 '''
 
-"@add_branch" = '''ExecuteOrConfirm(
+"@add branch" = '''ExecuteOrConfirm(
 set -e
 printf "New branch name: "
 read -r branch
@@ -711,7 +711,7 @@ read -r branch
 git switch -c "$branch"
 )'''
 
-"@show_remotes" = '''RunPreview(
+"@show remotes" = '''RunPreview(
 git remote | while IFS= read -r remote; do
     echo "=== $remote ==="
     git remote show "$remote"

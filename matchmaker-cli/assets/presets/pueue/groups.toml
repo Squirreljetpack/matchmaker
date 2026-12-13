@@ -65,7 +65,7 @@ frame = { title = "Group status" }
     "#status",
     '''ShowPreview(pueue --color=always status -g {name} 'columns=id,status,start,end,command')''',
 ]
-"@open_2" = []
+"@open (2)" = []
 
 "@toggle" = ["#pause/resume", "ExecuteOrConfirm(@./pueue.py toggle {+name})", "Reload"]
 "@stop" = ["#kill group", "ExecuteOrConfirm(@./pueue.py kill -g {name})", "Reload"]

@@ -52,7 +52,7 @@ prompt = "tailscale> "
 "@accept" = "Become(Write-Output {ip})"
 "@return" = "Accept"
 "@open" = "Become(tailscale ssh {hostname})"
-"@open_2" = "ExecuteSilent(Start-Process 'https://login.tailscale.com/admin/machines')"
+"@open (2)" = "ExecuteSilent(Start-Process 'https://login.tailscale.com/admin/machines')"
 "@next" = "BecomeSilent(mm -o ssh/hosts)"
 "@prev" = "BecomeSilent(mm -o ssh/known)"
 

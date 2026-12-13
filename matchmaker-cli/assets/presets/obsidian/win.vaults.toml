@@ -100,7 +100,7 @@ fs :rg '^#{1,6} ' --filtering --rebase --no-fixed-strings --opener 'ob-open' --q
 "@open" = '''ExecuteSilent(& {
 foreach ($p in $args) { Start-Process $p }
 } {+file})'''
-"@open_2" = "ExecuteSilent(fs :tool lessfilter edit {file})"
+"@open (2)" = "ExecuteSilent(fs :tool lessfilter edit {file})"
 "ctrl-d" = [
     "#reveal",
     '''ExecuteSilent(& {

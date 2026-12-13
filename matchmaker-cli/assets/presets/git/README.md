@@ -67,7 +67,7 @@ refs. `<enter>` switches to the selection, offering to continue or stash a dirty
 working tree. Remote branches create or update a local tracking branch, while
 tags and arbitrary refs detach `HEAD`. `@update` fetches or pulls the current
 tab's refs, and `@delete` deletes branches, tags, or remote refs after
-confirmation; `@rename`, `@add_remote`, `@add_branch`, and `@copy_remote` cover
+confirmation; `@rename`, `@add remote`, `@add branch`, and `@copy remote` cover
 the other ref maintenance. `@next` opens `grep`, and `@prev` returns to
 `restore`.
 

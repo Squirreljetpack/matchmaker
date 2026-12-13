@@ -91,7 +91,7 @@ if ($env:MM_INDEX -eq '1') {
 
 [binds]
 "@reload" = ["#next tab", "ReloadNext"]
-"@reload_2" = ["#prev tab", "ReloadPrev"]
+"@reload (2)" = ["#prev tab", "ReloadPrev"]
 
 "@show" = '''RunPreview(
 $width = if ($env:COLUMNS -and [int]$env:COLUMNS -gt 0) { [int]$env:COLUMNS } else { 80 }
@@ -124,13 +124,13 @@ if not cur then return end
 return cur.char or ""
 )'''
 
-"@copy_meta" = '''CopyAsync(#!lua
+"@copy meta" = '''CopyAsync(#!lua
 local cur = state.current
 if not cur then return end
 return cur.meta or ""
 )'''
 
-"@copy_all" = '''CopyAsync(#!lua
+"@copy (all)" = '''CopyAsync(#!lua
 local cur = state.current
 if not cur then return end
 local char = cur.char or ""

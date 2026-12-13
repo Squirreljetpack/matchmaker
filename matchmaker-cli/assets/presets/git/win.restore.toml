@@ -205,7 +205,7 @@ prompt = "restore> "
 "@rm" = ["#stash,+squash history/drop stash/clean refs", "@clean", "Reload"]
 "ctrl-c" = "@compare"
 "alt-c" = "@diffstat"
-"alt-m" = ["@edit_msg", "Reload"]
+"alt-m" = ["@edit msg", "Reload"]
 "ctrl-e" = ["@rebase", "Reload"]
 "@rename" = ["#rename (+fixup/reorder history)", "@fixup", "Reload"]
 "ctrl-x" = "@rename"
@@ -231,7 +231,7 @@ if (-not $target) { exit 0 }
 $editor = $(if ($env:EDITOR) { $env:EDITOR } else { 'notepad' }) -split '\s+'
 & $editor[0] @($editor | Select-Object -Skip 1) $target
 )'''
-"@open_2" = []
+"@open (2)" = []
 
 "@compare" = '''RunPreview(
 $ref = {1}

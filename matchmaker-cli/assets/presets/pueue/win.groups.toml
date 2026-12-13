@@ -224,7 +224,7 @@ Write-Output (Format-Row $totals)
     "#status",
     '''ShowPreview(pueue --color=always status -g {name} 'columns=id,status,start,end,command')''',
 ]
-"@open_2" = []
+"@open (2)" = []
 
 "@toggle" = [
     "#pause/resume",

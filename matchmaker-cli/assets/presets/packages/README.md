@@ -29,7 +29,7 @@ to sync the package database.
 
 Browse and manage Arch Linux packages.
 
-`@reload`/`@reload_2` cycle between explicitly installed packages
+`@reload`/`@reload (2)` cycle between explicitly installed packages
 (`pacman -Qe`), all installed (`pacman -Q`), and all sync repository packages
 (`pacman -Sl`). Previews show `pacman -Qi`/`-Si` metadata, `pacman -Ql`/`-Fl`
 file lists, and reverse dependencies via `pactree -r`. `<enter>` installs through

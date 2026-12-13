@@ -137,7 +137,7 @@ if ($LASTEXITCODE -eq 0) { Write-Output 'All changes staged' } else { Write-Outp
 ]
 "alt-r" = ["@restore", "Reload"]
 "ctrl-t" = ["@stash", "Reload"]
-"alt-t" = ["@stash_unstaged", "Reload"]
+"alt-t" = ["@stash (unstaged)", "Reload"]
 
 "alt-d" = ["#untrack", "@untrack", "Reload"]
 "@rm" = [
@@ -284,7 +284,7 @@ local r = proc.run("git", argv)
 if not r.ok then error(r.stderr) end
 )'''
 
-"@stash_unstaged" = "ExecuteOrConfirm(git stash --keep-index --include-untracked)"
+"@stash (unstaged)" = "ExecuteOrConfirm(git stash --keep-index --include-untracked)"
 
 "@untrack" = '''ExecuteOrConfirm(#!lua
 local NUL = string.char(0)

@@ -28,7 +28,7 @@ Connect, pair, trust, scan, and remove Bluetooth devices.
 
 Rows come from `bluetoothctl devices`, with state flags derived from the
 Connected, Paired, and Trusted views. A second tab lists only connected devices;
-`@reload` and `@reload_2` cycle the tabs. `<enter>` connects or disconnects the
+`@reload` and `@reload (2)` cycle the tabs. `<enter>` connects or disconnects the
 selected device after confirmation. `@trust` (`ctrl-t`) toggles trust, `@pair`
 (`ctrl-p`) pairs, `@scan` (`ctrl-b`) scans for eight seconds, and `@rm` removes
 the device after confirmation. `@copy` copies the MAC address. The preview runs
@@ -50,9 +50,9 @@ shows the action's help or the window's JSON.
 Control MPRIS media players.
 
 Rows come from `playerctl -a metadata`, one per active player. `<enter>` toggles
-play/pause and reloads the list. `@next_track` (`ctrl-n`), `@prev_track`
+play/pause and reloads the list. `@next track` (`ctrl-n`), `@prev track`
 (`ctrl-p`), and `@stop` (`ctrl-x`) control the selected player; `@copy` copies
-the title, and `@copy_all` copies `artist - title`. The preview shows the
+the title, and `@copy (all)` copies `artist - title`. The preview shows the
 player's full metadata.
 
 ### `wireplumber`
@@ -61,7 +61,7 @@ Set the default PipeWire node, mute it, or change its volume.
 
 Rows come from the Audio section of `wpctl status`: sinks, sources, and active
 streams. Devices and filters are skipped. `<enter>` sets the selected node as
-the default after confirmation. `@mute` (`ctrl-m`) toggles mute, and `@vol_up` /
-`@vol_down` (`ctrl-up` / `ctrl-down`, or `alt-k` / `alt-j`) change the volume
+the default after confirmation. `@mute` (`ctrl-m`) toggles mute, and `@vol up` /
+`@vol down` (`ctrl-up` / `ctrl-down`, or `alt-k` / `alt-j`) change the volume
 by 5%, limiting the maximum to 150%. `@copy` copies the node id. The preview
 shows `wpctl get-volume` and the node's `wpctl inspect` output.

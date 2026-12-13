@@ -133,15 +133,15 @@ frame = { title = "Processes" }
 "0,1^^@return" = ["#lazydocker", "Become(lazydocker -f {id})"]
 
 "alt-r" = ["@recreate", "Reload"]
-"ctrl-a" = ["@restart_all", "Reload"]
-"alt-a" = ["@recreate_all", "Reload"]
-"ctrl-u" = ["@toggle_up", "Reload"]
-"alt-u" = ["@toggle_up_full", "Reload"]
+"ctrl-a" = ["@restart (all)", "Reload"]
+"alt-a" = ["@recreate (all)", "Reload"]
+"ctrl-u" = ["@toggle up", "Reload"]
+"alt-u" = ["@toggle up (full)", "Reload"]
 
-"alt-." = "@edit_env"
+"alt-." = "@edit env"
 
 # --- Scripts ---
-"@follow_logs" = '''Preview(
+"@follow logs" = '''Preview(
 if ({source} -eq 'pod') {
     podman pod logs {id} -f -t
 } else {
@@ -151,8 +151,8 @@ if ({source} -eq 'pod') {
     & $tool compose @fargs logs -f -t
 }
 )'''
-"@show_2" = "@ls"
-"@show_stats" = '''Preview(
+"@show (2)" = "@ls"
+"@show stats" = '''Preview(
 if ({source} -eq 'pod') {
     podman pod stats {id}
 } else {
@@ -203,7 +203,7 @@ call("restart", "--no-deps")
     "SetStatus(Restarting...)",
 ]
 
-"@toggle_start" = '''Execute(#!lua
+"@toggle start" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local action = "stop"
@@ -236,7 +236,7 @@ end
 call(action)
 )'''
 
-"@toggle_pause" = '''Execute(#!lua
+"@toggle pause" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local action = "pause"
@@ -301,7 +301,7 @@ call("up", "--force-recreate")
     "SetStatus(Recreating...)",
 ]
 
-"@restart_all" = [
+"@restart (all)" = [
     '''Execute(#!lua
 local c = state.current
 if not c then return end
@@ -339,7 +339,7 @@ call("restart")
     "SetStatus(Restarting all...)",
 ]
 
-"@recreate_all" = [
+"@recreate (all)" = [
     '''Execute(#!lua
 local c = state.current
 if not c then return end
@@ -377,7 +377,7 @@ call("up", "--renew-anon-volumes", "--force-recreate")
     "SetStatus(Recreating all...)",
 ]
 
-"@toggle_up" = '''Execute(#!lua
+"@toggle up" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local action = "down"
@@ -406,7 +406,7 @@ else
 end
 )'''
 
-"@toggle_up_full" = '''Execute(#!lua
+"@toggle up (full)" = '''Execute(#!lua
 local c = state.current
 if not c then return end
 local action = "down"
@@ -452,7 +452,7 @@ if ({source} -eq 'pod') {
     Get-ChildItem -LiteralPath $dir -Force
 }
 )'''
-"@edit_env" = '''Execute(
+"@edit env" = '''Execute(
 if ({source} -eq 'pod') {
     Write-Output 'No .env for pod source. Press Enter to continue.'
     Read-Host | Out-Null

@@ -30,8 +30,8 @@ shell = ["powershell", "-NoProfile", "-Command"]
 # --- Binds ---
 
 [binds]
-"alt-u" = "@copy_user"
-"ctrl-t" = "@copy_otp"
+"alt-u" = "@copy user"
+"ctrl-t" = "@copy otp"
 "ctrl-k" = "@clear"
 "@return" = "Accept"
 

@@ -68,8 +68,8 @@ frame = { title = "Notes" }
         pass-cli item view --share-id {extra} --item-id {id} --field password
     )''',
 ]
-"@copy_user" = ["#copy username", "CopyAsync(printf '%s\n' {user})"]
-"@copy_otp" = [
+"@copy user" = ["#copy username", "CopyAsync(printf '%s\n' {user})"]
+"@copy otp" = [
     "#copy TOTP",
     "CopyAsync(pass-cli item totp --share-id {extra} --item-id {id} --output json | jq -r '.totp // empty')",
 ]

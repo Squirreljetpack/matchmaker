@@ -69,9 +69,9 @@ $editor = $(if ($env:EDITOR) { $env:EDITOR } else { 'notepad' }) -split '\s+'
 )'''
 
 # --- Scripts ---
-"Start" = "@enter_rg"
+"Start" = "@enter rg"
 # Reload on query change, disable reparsing, update bind
-"@enter_rg" = [
+"@enter rg" = [
     "Filtering(false)",
     '''Bind(QueryChange = Reload)''',
     # Prompt indicator
@@ -88,9 +88,9 @@ lines[#lines + 1] = "SetQuery(" .. (env.MM_STORE or "") .. ")"
 lines[#lines + 1] = "Store(" .. query .. ")"
 return table.concat(lines, "\n")
 )''',
-    "Bind(@reload = @enter_mm)",
+    "Bind(@reload = @enter mm)",
 ]
-"@enter_mm" = [
+"@enter mm" = [
     "Filtering(true)",
     "Unbind(QueryChange)",
     '''Transform(#!lua
@@ -107,5 +107,5 @@ lines[#lines + 1] = "SwitchColumn(1)"
 return table.concat(lines, "\n")
 )
 ''',
-    "Bind(@reload = @enter_rg)",
+    "Bind(@reload = @enter rg)",
 ]

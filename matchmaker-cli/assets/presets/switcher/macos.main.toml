@@ -108,10 +108,10 @@ max = 20
 pid={pid}; app={app}; eval "$RESOLVE_APP"
 echo "$app_path"
 )'''
-"alt-r" = "@reveal_app"
+"alt-r" = "@reveal app"
 "ctrl-r" = "Reload"
 
-"@reveal_app" = '''ExecuteOrConfirm(
+"@reveal app" = '''ExecuteOrConfirm(
 set -e
 pid={pid}; app={app}; eval "$RESOLVE_APP"
 if [[ -n "$app_path" ]]; then

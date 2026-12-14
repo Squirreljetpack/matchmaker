@@ -18,7 +18,7 @@ Requirements: `zellij`, `jq`, and `awk`.
 
 ## Presets
 
-### `session`
+### session
 
 Switch between Zellij sessions.
 
@@ -31,7 +31,7 @@ confirmation, and `@new` starts one with Zellij's generated name. `@next` opens
 `current`, or `layout` when there are no panes to focus; `@prev` opens `other`,
 or `layout` when there are no other panes.
 
-### `current`
+### current
 
 Focus a pane in the current session.
 
@@ -41,7 +41,7 @@ index in the tab strip. `<enter>` focuses the selected pane and `@rm` closes the
 selected panes after confirmation. The preview follows the pane's live screen.
 `@next` opens `layout`, and `@prev` returns to `session`.
 
-### `other`
+### other
 
 Jump to a pane in another session.
 
@@ -52,7 +52,7 @@ the sessions containing the selection, deduplicated, after confirmation. The
 preview shows the pane's live screen. `@next` wraps around to `session`, and
 `@prev` returns to `layout`.
 
-### `layout`
+### layout
 
 Apply a layout to the current tab or open it in a new tab.
 

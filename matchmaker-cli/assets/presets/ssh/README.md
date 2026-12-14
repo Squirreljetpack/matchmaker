@@ -19,7 +19,7 @@ use `nc` and `ping`, and the tailscale picker needs the `tailscale` CLI.
 
 ## Presets
 
-### `hosts`
+### hosts
 
 Browse the hosts defined in your SSH configuration.
 
@@ -32,7 +32,7 @@ the host keys from `ssh-keyscan`; definitions split across several blocks are
 parsed line by line and may not merge perfectly. `@next` opens `keys`, and
 `@prev` wraps around to `tailscale`.
 
-### `keys`
+### keys
 
 Browse the public keys in `~/.ssh`.
 
@@ -44,7 +44,7 @@ permanently deletes both key files after a typed confirmation. `@next` opens
 
 ![SSH keys picker](./.README.assets/keys.png)
 
-### `known`
+### known
 
 Browse and test `~/.ssh/known_hosts`.
 
@@ -57,7 +57,7 @@ CLI, and `@prev` returns to `keys`.
 
 ![Known hosts picker](./.README.assets/known-hosts.png)
 
-### `tailscale`
+### tailscale
 
 Browse machines on your tailnet and connect to them.
 

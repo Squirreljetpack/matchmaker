@@ -19,7 +19,7 @@ Requirements: `bash`, `find`, `grep`, `sed`, and `sort`; the `prefpanes.sh` and
 
 ## Presets
 
-### `prefpanes`
+### prefpanes
 
 Find and launch the settings panels installed on the desktop.
 
@@ -39,7 +39,7 @@ installed simply has none.
 `<enter>` runs the panel's `Exec` line and exits Matchmaker, so this picker is a
 launcher: it does not modify any setting itself.
 
-### `users`
+### users
 
 Inspect local accounts and their last login.
 
@@ -51,7 +51,7 @@ otherwise.
 
 `<enter>` prints the user name; nothing here modifies accounts or logs.
 
-### `libs`
+### libs
 
 Browse shared libraries from the dynamic linker cache or from a filesystem scan.
 

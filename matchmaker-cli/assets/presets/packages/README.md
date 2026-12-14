@@ -25,7 +25,7 @@ to sync the package database.
 
 ## Presets
 
-### `pacman`
+### pacman
 
 Browse and manage Arch Linux packages.
 
@@ -37,7 +37,7 @@ file lists, and reverse dependencies via `pactree -r`. `<enter>` installs throug
 `sudo pacman -Rns` after confirmation, and `@clean` (`ctrl-x`) prunes the package
 cache.
 
-### `apt`
+### apt
 
 Browse and manage Debian/Ubuntu packages.
 
@@ -46,7 +46,7 @@ Cycles between installed packages (`dpkg-query`) and all known packages
 `apt-cache rdepends --installed`. `<enter>` runs `sudo apt-get install`, and
 `@rm` prompts before `sudo apt-get remove`.
 
-### `dnf`
+### dnf
 
 Browse and manage Fedora/RHEL packages.
 

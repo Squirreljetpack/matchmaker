@@ -21,7 +21,7 @@ in `tasks`. Prefix a word with a column name to search that column instead, e.g.
 
 ## Presets
 
-### `groups`
+### groups
 
 One row per group: name, the running/queued/done/failed task counts, the number
 of parallel slots and the group's compact state (`run`, `pause`, `reset`). The
@@ -38,7 +38,7 @@ group's tasks. The preview shows the group's tasks in the top pane.
 
 ![Groups picker: task counts per group, group status above](.README.assets/groups.png)
 
-### `tasks`
+### tasks
 
 One row per task: id, group, state, elapsed time and command. Running tasks come
 first, then paused and queued ones, then finished ones newest first. States are

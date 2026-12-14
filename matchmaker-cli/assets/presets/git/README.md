@@ -22,7 +22,7 @@ not a standalone picker.
 
 ## Presets
 
-### `status`
+### status
 
 Review and act on working-tree changes.
 
@@ -36,7 +36,7 @@ and `@rm` deletes the files from disk; those ask for confirmation, while
 `@untrack` only runs `git rm --cached`. `@next` opens `restore`, and `@prev`
 wraps around to `grep`.
 
-### `restore`
+### restore
 
 Restore a file or revision from history, a stash, or the reflog.
 
@@ -58,7 +58,7 @@ ask first. `@next` opens `switch`, and `@prev` returns to `status`.
 
 ![Stash picker](./.README.assets/restore-stash.png)
 
-### `switch`
+### switch
 
 Switch to a branch, tag, remote ref, or cached ref.
 
@@ -71,7 +71,7 @@ confirmation; `@rename`, `@add remote`, `@add branch`, and `@copy remote` cover
 the other ref maintenance. `@next` opens `grep`, and `@prev` returns to
 `restore`.
 
-### `grep`
+### grep
 
 Search added and removed lines across repository history.
 

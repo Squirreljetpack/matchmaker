@@ -22,7 +22,7 @@ Requirements: `python3`.
 
 ## Presets
 
-### `pi_sessions`
+### pi_sessions
 
 Browse and resume Pi agent sessions.
 
@@ -40,7 +40,7 @@ session file without asking.
 
 ![Pi session preview](./.README.assets/session-picker-preview.png)
 
-### `llm`
+### llm
 
 Pick an installed `llm` model.
 
@@ -58,7 +58,7 @@ llm -m "$(mm -o ai/llm)" "Summarize this"
 
 ![llm model picker](./.README.assets/llm-model-picker.png)
 
-### `pi_extensions`
+### pi_extensions
 
 Manage the Pi extensions listed in `~/.pi/agent/mm_extensions`.
 

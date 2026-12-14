@@ -17,7 +17,7 @@ architecture. `services` needs `launchctl`, and `$EDITOR` edits plists.
 
 ## Presets
 
-### `prefpanes`
+### prefpanes
 
 Browse and open System Settings panes and installed third-party preference panes.
 
@@ -34,7 +34,7 @@ in place. `@show` copies the current pane id and displays its anchors, and
 
 ![macOS preference panes](./.README.assets/prefpanes.png)
 
-### `services`
+### services
 
 Inspect and control the services in your user's `launchctl` domain.
 

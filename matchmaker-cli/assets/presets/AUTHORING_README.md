@@ -129,7 +129,7 @@ Requirements: `zellij`, `jq`, and `awk`.
 
 ## Presets
 
-### `session`
+### session
 
 Switch between Zellij sessions.
 
@@ -180,7 +180,8 @@ top-level README does:
 
 - Use ATX headings (`#`, `##`, `###`) in sentence case.
 - Put identifiers in backticks: preset names, paths, commands, environment
-  variables, keys, and aliases.
+  variables, keys, and aliases. Preset subheadings are the exception: keep the
+  bare name (`### session`), since headings already read as titles.
 - Fence code with a language (`sh`, `toml`, `markdown`, `html`, `text`).
 - Use `-` for unordered lists and keep list items to one idea.
 - Wrap prose near 80 columns; do not wrap code spans, links, or image tags.

@@ -22,7 +22,7 @@ Requirements:
 
 ## Presets
 
-### `bluetooth`
+### bluetooth
 
 Connect, pair, trust, scan, and remove Bluetooth devices.
 
@@ -34,7 +34,7 @@ selected device after confirmation. `@trust` (`ctrl-t`) toggles trust, `@pair`
 the device after confirmation. `@copy` copies the MAC address. The preview runs
 `bluetoothctl info`.
 
-### `niri`
+### niri
 
 Run Niri actions, or focus and close windows.
 
@@ -45,7 +45,7 @@ fail. `@rm` closes the selected window from the windows tab and reports an error
 on the actions tab. `@copy` copies the action name or window id. The preview
 shows the action's help or the window's JSON.
 
-### `playerctl`
+### playerctl
 
 Control MPRIS media players.
 
@@ -55,7 +55,7 @@ play/pause and reloads the list. `@next track` (`ctrl-n`), `@prev track`
 the title, and `@copy (all)` copies `artist - title`. The preview shows the
 player's full metadata.
 
-### `wireplumber`
+### wireplumber
 
 Set the default PipeWire node, mute it, or change its volume.
 

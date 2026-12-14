@@ -33,16 +33,16 @@ browser, and `@return` (`alt-enter`) prints the item ID.
 
 ## Presets
 
-### `bitwarden`
+### bitwarden
 
 Search your Bitwarden vault via `rbw`.
 
 `ctrl-x` (`@sync`) runs `rbw sync` and reloads the list.
 
-### `1password`
+### 1password
 
 Search your 1Password items via `op`.
 
-### `protonpass`
+### protonpass
 
 Search active Proton Pass login items via `pass-cli`.

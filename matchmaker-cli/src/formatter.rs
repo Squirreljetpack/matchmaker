@@ -48,7 +48,7 @@ pub fn format_cli(
         return String::new();
     }
     if let Some(f) = repeat {
-        if any_need_current(template) {
+        if any_need_current(state, template) {
             state.map_selected_to_vec(|i, item| {
                 let s = format_cli_inner(state, template, Some((i, item)));
                 if !s.is_empty() {
@@ -64,7 +64,7 @@ pub fn format_cli(
         return String::new();
     }
 
-    if state.current_raw().is_none() && any_need_current(template) {
+    if state.current_raw().is_none() && any_need_current(state, template) {
         return String::new();
     }
 
@@ -139,7 +139,7 @@ fn format_cli_inner(
     result
 }
 
-fn any_need_current(template: &str) -> bool {
+fn any_need_current(state: &ConfigMMState<'_>, template: &str) -> bool {
     let mut chars = template.char_indices().peekable();
 
     'outer: while let Some((_, c)) = chars.next() {
@@ -167,8 +167,7 @@ fn any_need_current(template: &str) -> bool {
                 if nc == '}' {
                     let key = &template[start..j];
 
-                    // Check valid content and slice match for prefixes
-                    if is_valid_content(key) && !key.starts_with(['+', '-', '$']) {
+                    if is_valid_content(key) && key_needs_current(state, key) {
                         return true;
                     }
                     continue 'outer;
@@ -178,6 +177,48 @@ fn any_need_current(template: &str) -> bool {
     }
 
     false
+}
+
+fn key_needs_current(state: &ConfigMMState<'_>, input: &str) -> bool {
+    if input.starts_with(['+', '-']) {
+        return false;
+    }
+    let key = input.strip_prefix('=').unwrap_or(input);
+
+    if key
+        .strip_prefix('$')
+        .is_some_and(|num| !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()))
+    {
+        return false;
+    }
+
+    if let Some((start_key, end_key)) = key.split_once("..") {
+        let start_idx = if start_key.is_empty() {
+            0
+        } else {
+            let Some(idx) = column_index_for_key(start_key, state) else {
+                return false;
+            };
+            idx
+        };
+        let columns_len = state.picker_ui.worker.columns.len();
+        let end_idx = if end_key.is_empty() {
+            columns_len
+        } else {
+            let Some(idx) = column_index_for_key(end_key, state) else {
+                return false;
+            };
+            idx
+        };
+        return start_idx < columns_len
+            && !(end_idx == 0 && !end_key.is_empty())
+            && start_idx <= end_idx;
+    }
+
+    if key.is_empty() || key == "!" || key == "#" {
+        return true;
+    }
+    column_index_for_key(key, state).is_some_and(|idx| idx < state.picker_ui.worker.columns.len())
 }
 
 fn process_key(

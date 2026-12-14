@@ -833,6 +833,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     let reload_data = mm.worker.data.clone();
     let reload_shell = shell.clone();
     let mut cmd = initial_cmd;
+    let mut cmd_templated = false;
     mm.register_interrupt_handler(Interrupt::Reload, move |state| {
         let injector = state.injector();
 
@@ -847,6 +848,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
 
         if !state.payload().is_empty() {
             cmd = state.payload().to_owned();
+            cmd_templated = true;
         }
 
         if !cmd.is_empty() {
@@ -860,9 +862,12 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
                 child.kill()._elog();
             }
 
-            let Some(strategy) = execute::classify_template(state, &cmd)
-                .and_then(|s| s.resolve_relative(&vars)._elog())
-            else {
+            let strategy = if cmd_templated {
+                execute::classify_template(state, &cmd)
+            } else {
+                Some(execute::classify(&cmd))
+            };
+            let Some(strategy) = strategy.and_then(|s| s.resolve_relative(&vars)._elog()) else {
                 return;
             };
 

@@ -829,10 +829,14 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
 
         state.update(&mut picker_ui, &overlay_ui);
 
+        // An active overlay owns the cursor: the main query must not draw it, while the
+        // overlay itself may set its own cursor while drawing (overlays draw after the input).
+        let overlay_active = overlay_ui.as_ref().is_some_and(|x| x.index().is_some());
+
         if did_tick.is_some() {
             #[cfg(feature = "image")]
             if was_image_covered
-                && overlay_ui.as_ref().is_none_or(|x| x.index().is_none())
+                && !overlay_active
                 && preview_ui
                     .as_ref()
                     .is_some_and(|p| p.visible() && p.image_ready())
@@ -884,8 +888,14 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                             0
                         };
 
-                    cursor_y_offset =
-                        render_input(frame, layout.input, &mut picker_ui.query, inline_status_w).y;
+                    cursor_y_offset = render_input(
+                        frame,
+                        layout.input,
+                        &mut picker_ui.query,
+                        inline_status_w,
+                        !overlay_active,
+                    )
+                    .y;
 
                     render_status(
                         frame,
@@ -1041,12 +1051,20 @@ fn render_preview(frame: &mut Frame, area: Rect, ui: &mut PreviewUI) {
 }
 
 /// Returns the offset of the cursor against the drawing area
-fn render_input(frame: &mut Frame, area: Rect, ui: &mut QueryUI, reserved_width: u16) -> Position {
+///
+/// `cursor` gates the terminal cursor: pass `false` while an overlay owns it.
+fn render_input(
+    frame: &mut Frame,
+    area: Rect,
+    ui: &mut QueryUI,
+    reserved_width: u16,
+    cursor: bool,
+) -> Position {
     ui.update_width(area.width.saturating_sub(reserved_width));
     ui.scroll_to_cursor();
     let widget = ui.make_input();
     let p = ui.cursor_offset(&area);
-    if let CursorSetting::Default = ui.config.cursor {
+    if cursor && let CursorSetting::Default = ui.config.cursor {
         frame.set_cursor_position(p)
     };
 

@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-cli"
-version = "0.2.6"
+version = "0.2.7"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-lib"
-version = "0.2.3"
+version = "0.2.7"
 dependencies = [
  "ansi-to-tui",
  "anyhow",
@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-markdown"
-version = "0.2.0"
+version = "0.2.7"
 dependencies = [
  "mermaid-text",
  "pulldown-cmark",
@@ -1587,7 +1587,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-mlua-bindings"
-version = "0.2.3"
+version = "0.2.7"
 dependencies = [
  "cli_boilerplate_automation",
  "fastrand",
@@ -1614,7 +1614,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-pager"
-version = "0.2.2"
+version = "0.2.7"
 dependencies = [
  "atty",
  "base64 0.23.1",
@@ -1631,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-partial"
-version = "0.2.0"
+version = "0.2.7"
 dependencies = [
  "indexmap",
  "matchmaker-partial-macros",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "matchmaker-partial-macros"
-version = "0.2.0"
+version = "0.2.7"
 dependencies = [
  "proc-macro2",
  "quote",

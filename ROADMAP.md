@@ -8,7 +8,7 @@
   - false: nothing
   - config.clear_on_exit: None -> true
   - Fix exit_lite
-
+- persist lua toasts thru reloads: maybe move toast clear onto Up/Down over cursor change
 - mla feature?
 - replace ansi-2-text for performance and correctness (i.e. man output)
 
@@ -45,3 +45,4 @@ presets should probably pin start.shell/previewer.shell
 - frame_style leaks into border_style (not planned: ratatui's design)
 - chafa has better character renderer, if our protocol is half_blocks, mm image would technically work better by preferring chafa
 - preview show is determined 2 different ways, on show_condition, and after layout wrt to results
+

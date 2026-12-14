@@ -1,3 +1,27 @@
+## [0.2.7] - 2026-12-14
+
+### 🚀 Features
+
+- *(presets)* Update
+- *(lua)* Expose toast and send_action to execute payloads
+- *(presets)* Run pi update --extensions after apply
+- *(presets)* Open ps ports view with numeric first arg
+
+### 🐛 Bug Fixes
+
+- *(tui)* Drop terminal replies that reach the event stream as input
+- *(results)* Widen hscroll to i32 so long autoscrolled lines scroll back to start
+- *(presets)* [**breaking**] Alias rename to favor space separator
+- *(render)* Hide query cursor when overlay is active
+
+### 💼 Other
+
+- Update to latest and relax version floors
+
+### 📚 Documentation
+
+- *(presets)* Drop backticks from preset README subheadings
+
 ## [0.2.6] - 2026-12-06
 
 ### 🐛 Bug Fixes

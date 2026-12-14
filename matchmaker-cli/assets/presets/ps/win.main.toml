@@ -106,6 +106,16 @@ local headers = { "[procs]", "[ports]" }
 local index = tonumber(env.MM_INDEX) or 0
 return headers[index + 1] and ("SetHeader(" .. headers[index + 1] .. ")") or ""
 )'''
+"Start" = '''Transform(#!lua
+local arg = state.args[1]
+if not arg or not arg:match("^%d+$") then return "" end
+local actions = { "SetHeader([ports])" }
+if (tonumber(env.MM_INDEX) or 0) == 0 then
+    actions[#actions + 1] = "ReloadNext"
+end
+actions[#actions + 1] = "SetQuery('" .. arg .. ")"
+return table.concat(actions, "\n")
+)'''
 "@reload (2)" = []
 
 "@accept" = ["#print pid", "Become(Write-Output {+1})"]

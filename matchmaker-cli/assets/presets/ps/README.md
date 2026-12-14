@@ -7,8 +7,13 @@ sockets, then signal or kill the selected processes.
 
 ```sh
 mm -o ps
+mm -o ps -- 8080
 mm preset --download ps
 ```
+
+The second form opens the sockets tab with the query prefilled with `8080`, so
+the picker starts on the connections that mention that port. A non-numeric first
+argument is ignored and the process tab opens as usual.
 
 Requirements: `ps`, plus `pstree` (falling back to `ps --forest`), `top`, and
 `lsof` for the previews; a missing tool leaves its tab empty. On Windows the

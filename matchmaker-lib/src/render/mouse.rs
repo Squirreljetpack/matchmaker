@@ -26,15 +26,24 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
     bind_tx: &BindSender<A>,
     overlay_ui: Option<&mut OverlayUI<A, T, D>>,
 ) -> Option<bool> {
+    if matches!(mouse.kind, MouseEventKind::Up(MouseButton::Left)) {
+        state.dragging = None;
+    }
+
+    if let Some(overlay_ui) = overlay_ui
+        && overlay_ui.index().is_some()
+    {
+        let mut dispatcher = state.dispatcher(ui, picker_ui, footer_ui, preview_ui, controller_tx);
+        if overlay_ui.handle_mouse(mouse, &mut dispatcher) {
+            return None;
+        }
+    }
+
     let pos = Position::from((mouse.column, mouse.row));
     let layout = state.layout;
-    let allow_bg_mouse = overlay_ui
-        .as_ref()
-        .and_then(|x| x.current())
-        .is_none_or(|o| o.allow_mouse() == Some(true));
 
     match mouse.kind {
-        MouseEventKind::Down(button) if allow_bg_mouse => {
+        MouseEventKind::Down(button) => {
             emit_click(
                 pos, button, layout, state, picker_ui, footer_ui, preview_ui, bind_tx,
             );
@@ -50,10 +59,9 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
                 pos,
                 layout,
                 &mut dispatcher,
-                overlay_ui,
             ));
         }
-        MouseEventKind::Drag(MouseButton::Left) if allow_bg_mouse => {
+        MouseEventKind::Drag(MouseButton::Left) => {
             if let Some(Err(start_pos)) = &mut state.dragging
                 && let Some(p) = preview_ui.as_mut()
             {
@@ -102,40 +110,18 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
                 *start_pos = pos;
             }
         }
-        MouseEventKind::Up(MouseButton::Left) => {
-            state.dragging = None;
-        }
         _ => {}
     }
 
     None
 }
 
-fn handle_mouse_scroll<T: SSS, D: 'static, A: ActionExt>(
+fn handle_mouse_scroll<T: SSS, D: 'static>(
     kind: MouseEventKind,
     pos: Position,
     layout: Layout,
     state: &mut MMState<'_, T, D>,
-    overlay_ui: Option<&mut OverlayUI<A, T, D>>,
 ) -> bool {
-    if let Some(overlay_ui) = overlay_ui
-        && let Some(allow) = overlay_ui.current().map(|o| o.allow_mouse())
-    {
-        match allow {
-            None => {
-                let action = match kind {
-                    MouseEventKind::ScrollUp => Action::Up(1),
-                    MouseEventKind::ScrollDown => Action::Down(1),
-                    _ => return false,
-                };
-                overlay_ui.handle_action(&action, state);
-                return false;
-            }
-            Some(false) => return false,
-            Some(true) => {}
-        }
-    }
-
     match kind {
         MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
             if layout.toast.contains(pos) {
@@ -434,17 +420,19 @@ mod test {
     use super::super::test::{layout_of, rect, setup};
 
     #[test]
-    fn overlay_allow_mouse_controls_mouse_scroll() {
-        struct StubOverlay {
-            allow: Option<bool>,
+    fn overlay_handle_mouse_controls_mouse_events() {
+        use crossterm::event::KeyModifiers;
+
+        enum Mode {
+            Default,
+            Fixed(OverlayEffect),
+        }
+
+        struct DefaultOverlay {
             actions: Arc<Mutex<Vec<Action<NullActionExt>>>>,
         }
 
-        impl Overlay<NullActionExt, &'static str, ()> for StubOverlay {
-            fn allow_mouse(&self) -> Option<bool> {
-                self.allow
-            }
-
+        impl Overlay<NullActionExt, &'static str, ()> for DefaultOverlay {
             fn handle_input(
                 &mut self,
                 _c: char,
@@ -467,10 +455,47 @@ mod test {
             fn area(&mut self, _ui_area: &Rect, _layout: &OverlayLayoutSettings) {}
         }
 
-        fn run_case(allow: Option<bool>) -> (Vec<Action<NullActionExt>>, u32) {
+        struct FixedOverlay(OverlayEffect);
+
+        impl Overlay<NullActionExt, &'static str, ()> for FixedOverlay {
+            fn handle_input(
+                &mut self,
+                _c: char,
+                _state: &mut MMState<'_, &'static str, ()>,
+            ) -> OverlayEffect {
+                OverlayEffect::None
+            }
+
+            fn handle_mouse(
+                &mut self,
+                _mouse: MouseEvent,
+                _state: &mut MMState<'_, &'static str, ()>,
+            ) -> OverlayEffect {
+                match self.0 {
+                    OverlayEffect::None => OverlayEffect::None,
+                    OverlayEffect::Disable => OverlayEffect::Disable,
+                    OverlayEffect::Passthrough => OverlayEffect::Passthrough,
+                }
+            }
+
+            fn draw(&mut self, _frame: &mut ratatui::Frame) {}
+
+            fn area(&mut self, _ui_area: &Rect, _layout: &OverlayLayoutSettings) {}
+        }
+
+        fn mouse_event(kind: MouseEventKind, pos: Position) -> MouseEvent {
+            MouseEvent {
+                kind,
+                column: pos.x,
+                row: pos.y,
+                modifiers: KeyModifiers::NONE,
+            }
+        }
+
+        fn run_case(mode: Mode) -> (Vec<Action<NullActionExt>>, u32, bool, bool) {
             let (controller_tx, _controller_rx) = mpsc::unbounded_channel();
+            let (bind_tx, _bind_rx) = mpsc::unbounded_channel::<BindDirective<NullActionExt>>();
             let area = rect(80, 24);
-            let pos = Position::new(10, 10);
 
             let mut worker = Worker::<&'static str, ()>::new_single_column();
             worker.injector().push("a").unwrap();
@@ -489,45 +514,102 @@ mod test {
             );
             picker.results.cursor_jump(0);
 
+            let results_inner = picker.results.config.frame.inner_of(layout.results);
+            let pos = Position::new(
+                results_inner.x + results_inner.width / 2,
+                results_inner.y + results_inner.height / 2,
+            );
+
             let actions = Arc::new(Mutex::new(Vec::new()));
-            let mut overlay_ui = OverlayUI::new(
-                vec![Box::new(StubOverlay {
-                    allow,
+            let overlay: Box<dyn Overlay<NullActionExt, &'static str, ()>> = match mode {
+                Mode::Default => Box::new(DefaultOverlay {
                     actions: Arc::clone(&actions),
-                })
-                    as Box<dyn Overlay<NullActionExt, &'static str, ()>>]
-                .into_boxed_slice(),
-                OverlayConfig::default(),
-            );
+                }),
+                Mode::Fixed(effect) => Box::new(FixedOverlay(effect)),
+            };
+            let mut overlay_ui =
+                OverlayUI::new(vec![overlay].into_boxed_slice(), OverlayConfig::default());
 
-            let mut dispatcher = state.dispatcher(
-                &mut ui,
-                &mut picker,
-                &mut footer,
-                &mut preview,
-                &controller_tx,
-            );
-            overlay_ui.enable(0, &area, &mut dispatcher);
+            {
+                let mut dispatcher = state.dispatcher(
+                    &mut ui,
+                    &mut picker,
+                    &mut footer,
+                    &mut preview,
+                    &controller_tx,
+                );
+                overlay_ui.enable(0, &area, &mut dispatcher);
+            }
 
+            state.reset();
             for kind in [
                 MouseEventKind::ScrollDown,
                 MouseEventKind::ScrollUp,
                 MouseEventKind::ScrollDown,
                 MouseEventKind::ScrollLeft,
+                MouseEventKind::Down(MouseButton::Left),
             ] {
-                handle_mouse_scroll(kind, pos, layout, &mut dispatcher, Some(&mut overlay_ui));
+                handle_mouse(
+                    mouse_event(kind, pos),
+                    &mut state,
+                    &mut ui,
+                    &mut picker,
+                    &mut footer,
+                    &mut preview,
+                    &controller_tx,
+                    &bind_tx,
+                    Some(&mut overlay_ui),
+                );
+                if overlay_ui.index().is_none() {
+                    break;
+                }
             }
 
+            // Left-button release clears any active drag even while an overlay swallows it.
+            state.dragging = Some(Err(pos));
+            handle_mouse(
+                mouse_event(MouseEventKind::Up(MouseButton::Left), pos),
+                &mut state,
+                &mut ui,
+                &mut picker,
+                &mut footer,
+                &mut preview,
+                &controller_tx,
+                &bind_tx,
+                Some(&mut overlay_ui),
+            );
+            assert!(state.dragging.is_none());
+
             let recorded = actions.lock().unwrap().clone();
-            (recorded, picker.results.index())
+            (
+                recorded,
+                picker.results.index(),
+                state.click().is_some(),
+                overlay_ui.index().is_some(),
+            )
         }
 
         assert_eq!(
-            run_case(None),
-            (vec![Action::Down(1), Action::Up(1), Action::Down(1)], 0)
+            run_case(Mode::Default),
+            (
+                vec![Action::Down(1), Action::Up(1), Action::Down(1)],
+                0,
+                false,
+                true,
+            )
         );
-        assert_eq!(run_case(Some(false)), (vec![], 0));
-        assert_eq!(run_case(Some(true)), (vec![], 1));
+        assert_eq!(
+            run_case(Mode::Fixed(OverlayEffect::None)),
+            (vec![], 0, false, true)
+        );
+        assert_eq!(
+            run_case(Mode::Fixed(OverlayEffect::Passthrough)),
+            (vec![], 1, true, true)
+        );
+        assert_eq!(
+            run_case(Mode::Fixed(OverlayEffect::Disable)),
+            (vec![], 0, false, false)
+        );
     }
 
     #[test]

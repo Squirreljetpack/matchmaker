@@ -2,6 +2,8 @@ mod picker;
 
 pub use picker::*;
 
+use crossterm::event::{MouseEvent, MouseEventKind};
+
 use crate::action::{Action, ActionExt};
 use crate::aliases::SSS;
 use crate::config::OverlayLayoutSettings;
@@ -38,13 +40,16 @@ pub trait Overlay<Act: ActionExt, T: SSS, D: 'static> {
         OverlayEffect::None
     }
 
-    /// How mouse events behave while this overlay is active:
-    /// - `None` (default): vertical scroll is forwarded as `Action::Up(1)` /
-    ///   `Action::Down(1)`; horizontal scroll, clicks, and drags are swallowed.
-    /// - `Some(false)`: all mouse events (scroll, clicks, drags) are swallowed.
-    /// - `Some(true)`: normal background mouse interaction is allowed.
-    fn allow_mouse(&self) -> Option<bool> {
-        None
+    /// Handles a mouse event while this overlay is active.
+    ///
+    /// The default implementation forwards vertical scroll events as
+    /// `Action::Up(1)` / `Action::Down(1)` and swallows all other mouse events.
+    fn handle_mouse(&mut self, mouse: MouseEvent, state: &mut MMState<'_, T, D>) -> OverlayEffect {
+        match mouse.kind {
+            MouseEventKind::ScrollUp => self.handle_action(&Action::Up(1), state),
+            MouseEventKind::ScrollDown => self.handle_action(&Action::Down(1), state),
+            _ => OverlayEffect::None,
+        }
     }
 
     // methods are mutable for flexibility (i.e. render_stateful_widget)
@@ -185,6 +190,22 @@ impl<Act: ActionExt, T: SSS, D: 'static> OverlayUI<Act, T, D> {
     pub fn handle_action(&mut self, action: &Action<Act>, state: &mut MMState<'_, T, D>) -> bool {
         if let Some(inner) = self.current_mut() {
             match inner.handle_action(action, state) {
+                OverlayEffect::None => true,
+                OverlayEffect::Disable => {
+                    self.disable();
+                    true
+                }
+                OverlayEffect::Passthrough => false,
+            }
+        } else {
+            false
+        }
+    }
+
+    /// Returns whether the overlay consumed the mouse event.
+    pub fn handle_mouse(&mut self, mouse: MouseEvent, state: &mut MMState<'_, T, D>) -> bool {
+        if let Some(inner) = self.current_mut() {
+            match inner.handle_mouse(mouse, state) {
                 OverlayEffect::None => true,
                 OverlayEffect::Disable => {
                     self.disable();

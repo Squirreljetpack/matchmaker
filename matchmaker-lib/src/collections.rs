@@ -11,7 +11,7 @@ define_collection_wrapper!(
 );
 
 impl Selector {
-    pub fn cycle_all_bg(&mut self, indices: impl ExactSizeIterator<Item = u32> + Clone) {
+    pub fn cycle_all_bg(&mut self, indices: impl ExactSizeIterator<Item = u32> + Clone) -> bool {
         let len = indices.len();
 
         // check if indices is a subset of self
@@ -19,13 +19,16 @@ impl Selector {
             let mut cloned_indices = indices.clone();
 
             if cloned_indices.all(|item| self.contains(&item)) {
+                let changed = !self.is_empty();
                 self.clear();
-                return;
+                return changed;
             }
         }
 
+        let prev_len = self.len();
         self.reserve(len);
         self.extend(indices);
+        self.len() != prev_len
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

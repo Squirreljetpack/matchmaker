@@ -69,6 +69,9 @@ bitflags! {
 
         /// A pane or overlay was clicked; inspect the click on state
         const Clicked = 1 << 22;
+
+        /// Selection set changed
+        const SelectionChange = 1 << 23;
     }
 }
 // ---------------------------------------------------------------------

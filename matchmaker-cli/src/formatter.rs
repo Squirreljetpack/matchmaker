@@ -593,26 +593,26 @@ pub(crate) mod tests {
         // Select both items
         let (idx1, _) = picker_ui.worker.get_nth_indexed(0).unwrap();
         let (idx2, _) = picker_ui.worker.get_nth_indexed(1).unwrap();
-        picker_ui.selector.insert(idx1);
-        picker_ui.selector.insert(idx2);
 
         let (event_tx, _event_rx) = mpsc::unbounded_channel();
 
         {
-            let mm_state = state_obj.dispatcher(
+            let mut mm_state = state_obj.dispatcher(
                 &mut ui,
                 &mut picker_ui,
                 &mut footer_ui,
                 &mut preview_ui,
                 &event_tx,
             );
+            mm_state.selector_mut().insert(idx1);
+            mm_state.selector_mut().insert(idx2);
 
             // Set query to select col2
             mm_state.picker_ui.query.set(Some("%col2 ".to_string()), 6);
             mm_state.picker_ui.update();
 
             let result = format_cli(&mm_state, "echo {+} {-col1} {-!} {+!}", None);
-            dbg!(picker_ui.selector);
+            dbg!(mm_state.selections());
             // {+} -> 'a,b,c' '1,2,3'
             // {-col1} -> a 1
             // {-!} -> b 2 (active col is col2 because of %col2 )

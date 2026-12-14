@@ -285,13 +285,17 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                         Action::Select => {
                             if let Some((idx, _)) = worker.get_nth_indexed(results.index()) {
                                 results.changed[0] = true;
-                                selector.insert(idx);
+                                if selector.insert(idx) {
+                                    state.insert(Event::SelectionChange);
+                                }
                             }
                         }
                         Action::Deselect => {
                             if let Some((idx, _)) = worker.get_nth_indexed(results.index()) {
                                 results.changed[0] = true;
-                                selector.shift_remove(&idx);
+                                if selector.shift_remove(&idx) {
+                                    state.insert(Event::SelectionChange);
+                                }
                             }
                         }
                         Action::ToggleSelection => {
@@ -302,15 +306,21 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                 } else {
                                     selector.insert(idx);
                                 }
+                                state.insert(Event::SelectionChange);
                             }
                         }
                         Action::CycleSelections => {
                             results.changed[0] = true;
-                            selector.cycle_all_bg(worker.matched_indices());
+                            if selector.cycle_all_bg(worker.matched_indices()) {
+                                state.insert(Event::SelectionChange);
+                            }
                         }
                         Action::ClearSelections => {
                             results.changed[0] = true;
-                            selector.clear();
+                            if !selector.is_empty() {
+                                selector.clear();
+                                state.insert(Event::SelectionChange);
+                            }
                         }
                         Action::Accept => {
                             if selector.is_empty()
@@ -745,8 +755,9 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                     did_pause = true;
                 }
                 Interrupt::Reload => {
+                    let had_selections = !picker_ui.selector.is_empty();
                     picker_ui.restart();
-                    state.synced = [false, false, true];
+                    state.on_worker_restart(had_selections);
                     did_reload = true;
                 }
                 Interrupt::Become | Interrupt::BecomeSilent => {
@@ -933,19 +944,24 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
             &mut preview_ui,
             &controller_tx,
         );
-        // if let Some((signal, handler)) = signal_handler &&
-        // let s = signal.load(std::sync::atomic::Ordering::Acquire) &&
-        // s > 0
-        // {
-        //     handler(s, &mut dispatcher);
-        //     signal.store(0, std::sync::atomic::Ordering::Release);
-        // };
 
         // ping handlers with events
         for h in dynamic_handlers.0.try_all(events) {
             h(&mut dispatcher, &events)
         }
 
+        if let Some(x) = overlay_ui.as_mut() {
+            let mut dispatcher = state.dispatcher(
+                &mut ui,
+                &mut picker_ui,
+                &mut footer_ui,
+                &mut preview_ui,
+                &controller_tx,
+            );
+            x.post_render(&mut dispatcher);
+        }
+
+        let events = state.events();
         // send events into event loop controller
         if did_tick != Some(true) || !events.is_empty() {
             controller_tx.send(events)._elog();

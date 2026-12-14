@@ -852,7 +852,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         if !cmd.is_empty() {
             let vars = state.make_env_vars();
             debug!("Reloading: {cmd}");
-            state.picker_ui.selector.clear();
+            state.clear_selections();
 
             if let Some(mut child) = last_child.take()
                 && !save_orphans

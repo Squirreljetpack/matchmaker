@@ -203,7 +203,7 @@ pub struct PickerUI<T: SSS, D> {
     pub status: StatusUI,
     pub query: QueryUI,
     pub header: DisplayUI,
-    pub selector: Selector,
+    pub(crate) selector: Selector,
     pub worker: Worker<T, D>,
     pub filtering: bool,
 }
@@ -240,16 +240,27 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
         }
     }
 
+    /// The currently selected item indices.
+    pub fn selector(&self) -> &Selector {
+        &self.selector
+    }
+
+    /// Update the rendered table from the worker and current selections.
+    pub fn update_table(&mut self, matcher: &mut nucleo::Matcher) {
+        self.results
+            .update_table(&mut self.worker, &self.selector, matcher);
+    }
+
     /// Clear the selections and flag the results for redraw (selection
     /// markers are rendered by the results).
-    pub fn clear_selections(&mut self) {
+    pub(crate) fn clear_selections(&mut self) {
         self.selector.clear();
         self.results.set_dirty();
     }
 
     /// Prefer [`crate::render::MMState::worker_restart`]
     pub fn restart(&mut self) {
-        self.worker.restart(false);
+        self.worker.restart(true);
         self.results.invalidate_widths();
         self.selector.clear();
     }

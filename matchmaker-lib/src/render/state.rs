@@ -30,6 +30,8 @@ pub struct Layout {
 pub type PreviewSetPayload = Option<Result<String, Text<'static>>>;
 
 pub struct State {
+    /// Last active cursor item ID; `cursor_disabled` is collapsed into `None`
+    /// (so toggling `cursor_disabled` on an empty list does not emit cursor events).
     last_id: Option<u32>,
     interrupt: Interrupt,
     interrupt_payload: String,
@@ -319,21 +321,36 @@ impl State {
             self.overlay_index = o.index()
         }
 
-        if self
-            .last_id
-            .cmp_replace(picker_ui.current_indexed().map(|x| x.0))
-        {
-            self.insert(Event::CursorChange);
-
-            if self.last_id.is_none() {
-                self.insert(Event::CursorLost);
-            }
-        }
+        self.sync_cursor_events(
+            picker_ui.current_indexed().map(|x| x.0),
+            picker_ui.results.cursor_disabled(),
+        );
         // spurious
         if picker_ui.results.is_dirty() {
             self.insert(Event::Tick)
         }
         // log::trace!("{self:?}");
+    }
+
+    fn sync_cursor_events(&mut self, id: Option<u32>, disabled: bool) {
+        let effective = (!disabled).then_some(id).flatten();
+        if self.last_id.cmp_replace(effective) {
+            self.insert(Event::CursorChange);
+            if effective.is_none() {
+                self.insert(Event::CursorLost);
+            }
+        }
+    }
+
+    pub(crate) fn on_worker_restart(&mut self, had_selections: bool) {
+        self.synced = [false, false, true];
+        if had_selections {
+            self.insert(Event::SelectionChange);
+        }
+        if self.last_id.take().is_some() {
+            self.insert(Event::CursorChange);
+            self.insert(Event::CursorLost);
+        }
     }
 
     // ---------- flush -----------
@@ -468,6 +485,33 @@ impl<'a, T: SSS, D: 'static> MMState<'a, T, D> {
         &self.picker_ui.selector
     }
 
+    /// Mutable access to selections; eagerly flags the table dirty and emits
+    /// [`Event::SelectionChange`].
+    pub fn selector_mut(&mut self) -> &mut Selector {
+        self.picker_ui.results.changed[0] = true;
+        self.state.insert(Event::SelectionChange);
+        &mut self.picker_ui.selector
+    }
+
+    /// Clear all selections, emitting [`Event::SelectionChange`] only when
+    /// selections were non-empty.
+    pub fn clear_selections(&mut self) {
+        let had_selections = !self.picker_ui.selector.is_empty();
+        if had_selections {
+            self.picker_ui.clear_selections();
+            self.state.insert(Event::SelectionChange);
+        }
+    }
+
+    /// Sync cursor/disabled state with [`State`], emitting [`Event::CursorChange`]
+    /// / [`Event::CursorLost`] on transitions.
+    pub fn sync_cursor_events(&mut self) {
+        self.state.sync_cursor_events(
+            self.picker_ui.current_indexed().map(|x| x.0),
+            self.picker_ui.results.cursor_disabled(),
+        );
+    }
+
     pub fn preview_visible(&self) -> bool {
         self.preview_ui.as_ref().is_some_and(|s| s.visible())
     }
@@ -477,8 +521,9 @@ impl<'a, T: SSS, D: 'static> MMState<'a, T, D> {
     }
 
     pub fn worker_restart(&mut self) {
+        let had_selections = !self.picker_ui.selector.is_empty();
         self.picker_ui.restart();
-        self.state.synced = [false, false, true];
+        self.state.on_worker_restart(had_selections);
     }
     pub fn worker_resort(&mut self) {
         self.picker_ui.worker.nucleo.resort();

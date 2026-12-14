@@ -69,6 +69,11 @@ pub trait Overlay<Act: ActionExt, T: SSS, D: 'static> {
     /// Called when layout area changes.
     /// Implementation should compute and cache its area.
     fn area(&mut self, ui_area: &Rect, layout: &OverlayLayoutSettings);
+
+    /// Called at the end of a render iteration.
+    fn post_render(&mut self, state: &mut MMState<'_, T, D>) {
+        let _ = state;
+    }
 }
 
 /// A size constraint for one axis of an overlay: the base size is interpolated
@@ -199,6 +204,13 @@ impl<Act: ActionExt, T: SSS, D: 'static> OverlayUI<Act, T, D> {
             }
         } else {
             false
+        }
+    }
+
+    /// Forward post-render notification to the active overlay.
+    pub(crate) fn post_render(&mut self, state: &mut MMState<'_, T, D>) {
+        if let Some(inner) = self.current_mut() {
+            inner.post_render(state);
         }
     }
 

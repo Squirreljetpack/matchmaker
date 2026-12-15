@@ -4,15 +4,27 @@
 WAIT=5
 
 uri() {
-  if command -v "jq" > /dev/null 2>&1; then
+  if command -v "jq" >/dev/null 2>&1; then
     printf '%s' "$*" | jq -sRr @uri
   else
     printf '%s' "$*" | sed 's/ /%20/g; s/\//%2F/g'
   fi
 }
 
+open_target() {
+  if [ -n "$OPENcmd" ]; then
+    $OPENcmd "$1"
+  elif command -v fs >/dev/null 2>&1; then
+    fs :o "$1"
+  elif [ "$(uname -s)" = "Darwin" ]; then
+    open "$1"
+  else
+    xdg-open "$1"
+  fi
+}
+
 # === ARGPARSE ===
-usage(){
+usage() {
   echo "Opens a file in Obsidian, or their default application if not contained in a vault.
 
   Usage: obf [options] [filename]
@@ -20,7 +32,7 @@ usage(){
     -s, --show    Show the filepath URI (expected by Obsidian) instead of opening.
     -h, --help    Show this help message."
 
-  [ $# -eq 1 ] && exit $1
+  [ $# -eq 1 ] && exit "$1"
 }
 
 SHOW=false
@@ -32,9 +44,12 @@ while [ $# -gt 0 ]; do
       usage 0
       ;;
     -s|--show)
+      SHOW=true
       shift 1
-      [ $# -gt 0 ] || usage 1
-      uri "$1"
+      ;;
+    --)
+      shift 1
+      break
       ;;
     -*)
       echo "Unknown option: $1" >&2
@@ -49,40 +64,36 @@ done
 # Convert relative path to absolute path
 case "$1" in
   "") usage 1 ;;
-  /*) file="$1";; # Already absolute
+  /*) file="$1" ;;
   *)  file="$PWD/$1" ;;
 esac
 
-# === SCRIPT START ===
-if [ -z "$OPENcmd" ]; then
-  if command -v fs >/dev/null 2>&1; then
-    echo fs :o
-  elif [ "${OSTYPE#darwin}" = "$OSTYPE" ]; then
-    echo xdg-open
-  else
-    echo open
-  fi
-fi
-TARGET="'obsidian://open?path=$(uri "$file")'"
+TARGET="obsidian://open?path=$(uri "$file")"
 
+if [ "$SHOW" = "true" ]; then
+  printf '%s\n' "$TARGET"
+  exit 0
+fi
+
+# === SCRIPT START ===
 if vault="$(ob-vaults -b "$file")"; then
   if ps -e -o args= 2>/dev/null | grep -q '[O]bsidian'; then
-    eval $OPENcmd "$TARGET"
+    open_target "$TARGET"
   else
-    eval $OPENcmd "$TARGET"
-    # queue up some extra tries in case the request was dropped while obsidian was starting up
+    open_target "$TARGET"
+    # Queue up extra tries in case the request was dropped while Obsidian was starting up
     (
       sleep "$WAIT"
-      eval $OPENcmd "$TARGET"
+      open_target "$TARGET"
       sleep "$WAIT"
-      eval $OPENcmd "$TARGET"
+      open_target "$TARGET"
     ) >/dev/null 2>&1 &
   fi
 else
   if [ -e "$file" ]; then
-    eval $OPENcmd "$file"
+    open_target "$file"
   else
     # Normalize markdown link syntax
-    eval $OPENcmd "${file%%#*}" || exit 1
+    open_target "${file%%#*}" || exit 1
   fi
 fi

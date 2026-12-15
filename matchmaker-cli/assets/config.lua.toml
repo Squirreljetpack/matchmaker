@@ -60,6 +60,7 @@ max = 240
 
 [previewer]
 always_trigger = true
+delay_clear_ms = 250
 # help.combine_keys = false
 
 # --- Misc ---

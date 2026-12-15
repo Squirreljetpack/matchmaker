@@ -321,7 +321,7 @@ The toast log is drawn at the outer edge of the UI (below the footer in the defa
 ### Previewer (`previewer.`)
 
 - `try_lossy`: (bool) Enable lossy UTF-8 conversion for preview command output.
-- `delay_clear`: (bool) If true, prevents clearing the preview window until the new command starts producing output (default true).
+- `delay_clear_ms`: (number) Delay clearing the preview window. `0` clears immediately; `1` (default) delays clearing until a new command produces output (but clears immediately on stop); `> 1` also delays clearing on stop for up to this many milliseconds.
 - `debounce_ms`: (number) Debounce delay for preview commands in milliseconds (default 50).
 - `max_procs`: (number) Maximum number of concurrent preview processes (default 4).
 - `always_trigger`: (bool) If false, skips running the preview command if it is the same as the last one executed (default true).

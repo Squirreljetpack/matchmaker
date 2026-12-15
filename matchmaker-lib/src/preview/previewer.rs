@@ -113,6 +113,13 @@ impl Previewer {
         self.set_override(Override::None);
     }
 
+    fn clear_preview(&mut self) {
+        self.lines.clear();
+        self.last_line.store(Default::default());
+        self.clear_override();
+        self.last.clear();
+    }
+
     pub fn has_override(&self) -> bool {
         let guard = self.override_.lock();
         guard.is_ok_and(|s| s.is_set())
@@ -143,7 +150,31 @@ impl Previewer {
     }
 
     pub async fn run(mut self) -> Result<(), Vec<Child>> {
-        while self.rx.changed().await.is_ok() {
+        let mut pending_clear: Option<tokio::time::Instant> = None;
+
+        loop {
+            match pending_clear {
+                Some(deadline) => {
+                    tokio::select! {
+                        res = self.rx.changed() => {
+                            if res.is_err() {
+                                break;
+                            }
+                        }
+                        _ = tokio::time::sleep_until(deadline) => {
+                            pending_clear = None;
+                            self.clear_preview();
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    if self.rx.changed().await.is_err() {
+                        break;
+                    }
+                }
+            }
+
             let mut m = self.rx.borrow_and_update().clone();
 
             if self.config.trim_commands
@@ -156,6 +187,7 @@ impl Previewer {
 
             if let PreviewMessage::Run(cmd, _) = &m {
                 if !self.config.always_trigger && &self.last == cmd {
+                    pending_clear = None;
                     // self.signal_dirty();
                     continue;
                 }
@@ -205,11 +237,13 @@ impl Previewer {
                         continue;
                     }
                     PreviewMessage::Set(s) => {
+                        pending_clear = None;
                         self.set_text(s.clone());
                         self.last.clear();
                         continue;
                     }
                     PreviewMessage::Unset => {
+                        pending_clear = None;
                         self.clear_override();
                         self.last.clear();
                         continue;
@@ -223,6 +257,8 @@ impl Previewer {
 
             match m {
                 PreviewMessage::Run(cmd, variables) => {
+                    pending_clear = None;
+                    let delay_clear = self.config.delay_clear_ms > 0;
                     self.last = cmd.clone();
                     let mut cmd_builder = Command::from_script(&cmd, &self.config.shell);
 
@@ -242,7 +278,7 @@ impl Previewer {
                         cmd_builder.process_group(0);
                     }
 
-                    if !self.config.delay_clear {
+                    if !delay_clear {
                         self.lines.clear();
                         self.last_line.store(Default::default());
                         self.clear_override();
@@ -408,7 +444,7 @@ impl Previewer {
                                 }
 
                                 // still need to trigger the clear if no lines read
-                                if self.config.delay_clear {
+                                if delay_clear {
                                     init!(Override::None);
                                 }
                                 generation.superseded(true);
@@ -426,12 +462,15 @@ impl Previewer {
                     }
                 }
                 PreviewMessage::Stop => {
-                    self.lines.clear();
-                    self.last_line.store(Default::default());
-                    self.clear_override();
-                    if !self.last.is_empty() {
-                        self.last.clear();
-                        self.signal_dirty();
+                    self.last.clear();
+                    if self.config.delay_clear_ms > 1 {
+                        pending_clear.get_or_insert_with(|| {
+                            tokio::time::Instant::now()
+                                + Duration::from_millis(self.config.delay_clear_ms)
+                        });
+                    } else {
+                        pending_clear = None;
+                        self.clear_preview();
                     }
                 }
                 _ => {}

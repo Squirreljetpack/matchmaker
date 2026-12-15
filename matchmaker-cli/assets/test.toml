@@ -37,6 +37,9 @@ scroll_wrap = true
 style.fg = "Green"
 style.modifier = "ITALIC"
 
+[previewer]
+delay_clear_ms = 250
+
 [preview]
 # frame      = { type = "Rounded", color = "Blue" }
 scroll_wrap = true

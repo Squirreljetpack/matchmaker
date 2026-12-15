@@ -915,7 +915,7 @@ impl Default for ImageOptions {
 #[partial(path, derive(Debug, Clone, PartialEq, Deserialize, Serialize))]
 pub struct PreviewerConfig {
     pub try_lossy: bool,
-    pub delay_clear: bool,
+    pub delay_clear_ms: u64,
 
     // todo
     pub cache: u8,
@@ -941,7 +941,7 @@ impl Default for PreviewerConfig {
     fn default() -> Self {
         Self {
             try_lossy: false,
-            delay_clear: true,
+            delay_clear_ms: 1,
             cache: 0,
             debounce_ms: 50,
             max_procs: 4,

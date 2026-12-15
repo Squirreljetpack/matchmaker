@@ -15,6 +15,9 @@ wrap = true
 template = '\m/\t'
 show = true
 
+[previewer]
+delay_clear_ms = 250
+
 [preview]
 show = true
 wrap = true

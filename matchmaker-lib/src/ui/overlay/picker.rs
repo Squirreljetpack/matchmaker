@@ -1,6 +1,10 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use ratatui::widgets::Clear;
+use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use ratatui::{layout::Position, widgets::Clear};
 
 use crate::{
     SSS, Selector,
@@ -73,6 +77,7 @@ pub struct PickerOverlay<L: ColumnIndexable + SSS = (String, String)> {
     config: OverlayConfig,
     /// Set whenever the query text changed; drives `worker.find` on the next draw.
     query_dirty: bool,
+    last_click: Option<(u16, u32, Instant)>,
 }
 
 impl<L: ColumnIndexable + SSS> PickerOverlay<L> {
@@ -107,6 +112,7 @@ impl<L: ColumnIndexable + SSS> PickerOverlay<L> {
             area: Rect::default(),
             config,
             query_dirty: true,
+            last_click: None,
         }
     }
 
@@ -114,6 +120,14 @@ impl<L: ColumnIndexable + SSS> PickerOverlay<L> {
     pub fn current_item(&self) -> Option<(u32, &L)> {
         let worker = self.worker.as_ref()?;
         worker.get_nth_indexed(self.results.index())
+    }
+
+    fn inner_chunks(&self, inner: Rect) -> [Rect; 2] {
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(self.query.height()), Constraint::Fill(1)])
+            .split(inner);
+        [chunks[0], chunks[1]]
     }
 
     fn build_worker(&mut self) {
@@ -141,11 +155,72 @@ where
         }
         self.query_dirty = true;
         self.results.set_dirty();
+        self.last_click = None;
     }
 
     fn on_disable(&mut self) {
         // Stops the matcher thread; the worker is rebuilt on the next enable.
         self.worker = None;
+        self.last_click = None;
+    }
+
+    fn handle_mouse(&mut self, mouse: MouseEvent, state: &mut MMState<'_, T, D>) -> OverlayEffect {
+        const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(300);
+        let pos = Position::from((mouse.column, mouse.row));
+        if !self.area.contains(pos) {
+            return OverlayEffect::Passthrough;
+        }
+        match mouse.kind {
+            MouseEventKind::ScrollUp => {
+                self.results.cursor_prev();
+            }
+            MouseEventKind::ScrollDown => {
+                self.results.cursor_next();
+            }
+            MouseEventKind::Down(MouseButton::Right) => {
+                return OverlayEffect::Disable;
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                let inner = self.config.frame.inner_of(self.area);
+                let [input, results] = self.inner_chunks(inner);
+                let results_inner = self.results.config.frame.inner_of(results);
+                if results_inner.contains(pos) {
+                    let row = pos.y - results_inner.top();
+                    if let Some(idx) = self.results.get_index_of_row(row) {
+                        self.results.cursor_jump(idx);
+                        let double =
+                            self.last_click
+                                .take()
+                                .is_some_and(|(last_row, last_idx, at)| {
+                                    last_row == row
+                                        && last_idx == idx
+                                        && at.elapsed() < DOUBLE_CLICK_INTERVAL
+                                });
+                        if double {
+                            return self.handle_action(&Action::<Act>::Accept, state);
+                        }
+                        self.last_click = Some((row, idx, Instant::now()));
+                    } else {
+                        self.last_click = None;
+                    }
+                } else if input.contains(pos) {
+                    self.last_click = None;
+                    let text_start_x = input.x + self.query.left();
+                    if pos.x >= text_start_x {
+                        self.query.set_at_visual_offset(pos.x - text_start_x);
+                    } else {
+                        self.query.set(None::<String>, 0);
+                    }
+                } else {
+                    self.last_click = None;
+                }
+            }
+            MouseEventKind::Drag(_) | MouseEventKind::Up(_) => {
+                return OverlayEffect::Passthrough;
+            }
+            _ => {}
+        }
+        OverlayEffect::None
     }
 
     fn handle_input(&mut self, c: char, _state: &mut MMState<'_, T, D>) -> OverlayEffect {
@@ -239,12 +314,7 @@ where
         frame.render_widget(self.config.frame.as_block(), self.area);
 
         let inner = self.config.frame.inner_of(self.area);
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(self.query.height()), Constraint::Fill(1)])
-            .split(inner);
-        let input = chunks[0];
-        let results = chunks[1];
+        let [input, results] = self.inner_chunks(inner);
 
         // Query input (mirrors render::render_input)
         let p = self.query.cursor_offset(&input);
@@ -261,12 +331,7 @@ where
         self.area = default_area([SizeHint::from(0), SizeHint::from(0)], layout, ui_area);
 
         let inner = self.config.frame.inner_of(self.area);
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(self.query.height()), Constraint::Fill(1)])
-            .split(inner);
-        let input = chunks[0];
-        let results = chunks[1];
+        let [input, results] = self.inner_chunks(inner);
         self.query.update_width(input.width);
 
         let old = (self.results.width(), self.results.height());

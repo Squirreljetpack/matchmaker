@@ -1,3 +1,14 @@
+## [0.3.0] - 2026-12-16
+
+### 🚀 Features
+
+- Support post_render on overlayui
+- *(previewer)* Replace delay_clear with delay_clear_ms and delay clear on Stop
+
+### 🐛 Bug Fixes
+
+- Skip template of invalid keys or when no cmd overridden yet
+
 ## [0.2.7] - 2026-12-14
 
 ### 🚀 Features

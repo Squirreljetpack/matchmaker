@@ -834,12 +834,9 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
             state.insert(Event::QueryChange)
         }
 
-        picker_ui.results.update_table(
-            &mut picker_ui.worker,
-            &picker_ui.selector,
-            &mut matcher(),
-            ui.reverse(),
-        );
+        picker_ui
+            .results
+            .update_table(&mut picker_ui.worker, &picker_ui.selector, &mut matcher());
 
         state.update(&mut picker_ui, &overlay_ui);
 
@@ -859,7 +856,6 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
             }
 
             // 3. Pure rendering phase
-            let reverse = ui.reverse();
             let preview_side = preview_ui
                 .as_ref()
                 .filter(|p| p.visible())
@@ -872,14 +868,12 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
 
                     picker_ui
                         .results
-                        .render(frame, layout.results, reverse, preview_side);
+                        .render(frame, layout.results, preview_side);
                     render_display(
                         frame,
                         layout.header,
                         &mut picker_ui.header,
                         &picker_ui.results,
-                        reverse,
-                        reverse,
                         preview_side,
                     );
                     render_display(
@@ -887,17 +881,15 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                         layout.footer,
                         &mut footer_ui,
                         &picker_ui.results,
-                        !reverse,
-                        reverse,
                         preview_side,
                     );
 
-                    ui.toast.render(frame, layout.toast, reverse);
+                    ui.toast.render(frame, layout.toast);
 
                     if let Some(preview_ui) = preview_ui.as_mut()
                         && preview_ui.visible()
                     {
-                        render_preview(frame, layout.preview, preview_ui, reverse);
+                        render_preview(frame, layout.preview, preview_ui);
                         #[cfg(feature = "image")]
                         collect_image_cells(frame.buffer_mut(), preview_ui.area, &mut image_cells);
                     } else {
@@ -906,7 +898,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                     }
 
                     let inline_status_w =
-                        if layout.status.y == layout.input.y + picker_ui.query.top(reverse) {
+                        if layout.status.y == layout.input.y + picker_ui.query.top() {
                             layout.status.width
                         } else {
                             0
@@ -918,7 +910,6 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                         &mut picker_ui.query,
                         inline_status_w,
                         !overlay_active,
-                        reverse,
                     )
                     .y;
 
@@ -1060,10 +1051,10 @@ fn toggle_preview(p: &mut PreviewUI) {
     }
 }
 
-fn render_preview(frame: &mut Frame, area: Rect, ui: &mut PreviewUI, reverse: bool) {
+fn render_preview(frame: &mut Frame, area: Rect, ui: &mut PreviewUI) {
     assert!(ui.visible()); // don't call if not visible.
 
-    frame.render_widget(ui.frame(reverse).as_static_block(), area);
+    frame.render_widget(ui.frame().as_static_block(), area);
 
     // The text widget goes below the image widget
     #[allow(unused_mut)]
@@ -1089,12 +1080,11 @@ fn render_input(
     ui: &mut QueryUI,
     reserved_width: u16,
     cursor: bool,
-    reverse: bool,
 ) -> Position {
     ui.update_width(area.width.saturating_sub(reserved_width));
     ui.scroll_to_cursor();
-    let widget = ui.make_input(reverse);
-    let p = ui.cursor_offset(&area, reverse);
+    let widget = ui.make_input();
+    let p = ui.cursor_offset(&area);
     if cursor && let CursorSetting::Default = ui.config.cursor {
         frame.set_cursor_position(p)
     };
@@ -1122,25 +1112,19 @@ fn render_display(
     area: Rect,
     ui: &mut DisplayUI,
     results_ui: &ResultsUI,
-    reverse: bool,
-    frame_reverse: bool,
     preview_side: Option<Side>,
 ) {
     if !ui.show {
         return;
     }
-    ui.set_reverse(reverse);
     let widths = results_ui.width_limits().to_vec();
-    let result_frame = results_ui.frame(frame_reverse, preview_side);
+    let result_frame = results_ui.frame(preview_side);
 
-    let (widget, full_width) = ui.make_display(
-        frame_reverse,
-        (
-            results_ui.indentation() as u16 + result_frame.left(),
-            results_ui.config.column_spacing.0,
-            widths,
-        ),
-    );
+    let (widget, full_width) = ui.make_display((
+        results_ui.indentation() as u16 + result_frame.left(),
+        results_ui.config.column_spacing.0,
+        widths,
+    ));
 
     frame.render_widget(widget, area);
 
@@ -1195,6 +1179,8 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
     overlay_ui: Option<&mut OverlayUI<A, T, D>>,
 ) -> Layout {
     let reverse = ui.reverse();
+    picker_ui.results.set_reverse(reverse);
+    picker_ui.header.set_reverse(reverse);
     footer_ui.set_reverse(!reverse);
 
     // Calculate layout areas
@@ -1214,7 +1200,7 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
         .saturating_add(crate::ui::RESULTS_MIN_H);
     let toast_height = ui
         .toast
-        .height(_area.width, reverse)
+        .height(_area.width)
         .min(_area.height.saturating_sub(reserved));
     let toast = split(&mut _area, toast_height, reverse);
 
@@ -1233,7 +1219,7 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
     let [preview, picker, picker_area] = if let Some(preview_ui) = preview_ui.as_mut()
         && preview_ui.visible()
     {
-        let [preview, picker] = preview_ui.split(_area, reverse);
+        let [preview, picker] = preview_ui.split(_area);
         let picker_area = ui.frame().inner_of(picker);
 
         let hide_preview = if preview_ui.current_dimension.is_some() {
@@ -1265,7 +1251,7 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
         [Rect::default(), _area, ui.frame().inner_of(_area)]
     };
 
-    let [input, mut status, mut header, mut results] = picker_ui.layout(picker_area, reverse);
+    let [input, mut status, mut header, mut results] = picker_ui.layout(picker_area);
     let mut footer = footer;
 
     if picker_ui.status.status_config.show
@@ -1275,13 +1261,10 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
         let max_status_w = results.width.saturating_sub(crate::ui::RESULTS_MIN_W);
         let status_w = raw_status_w.min(max_status_w);
 
-        let status_h = input
-            .height
-            .saturating_sub(picker_ui.query.top(reverse))
-            .min(1);
+        let status_h = input.height.saturating_sub(picker_ui.query.top()).min(1);
         status = Rect {
             x: input.x + input.width.saturating_sub(status_w),
-            y: input.y + picker_ui.query.top(reverse),
+            y: input.y + picker_ui.query.top(),
             width: status_w,
             height: status_h,
         };
@@ -1320,15 +1303,13 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
         toast,
     };
 
-    ui.toast.update(toast, reverse);
+    ui.toast.update(toast);
     ui.update_picker_area(picker);
 
     // Update state layout
     if state.update_layout(layout) {
-        picker_ui
-            .results
-            .update_dimensions(results, reverse, preview_side);
-        let inline_status_w = if status.y == input.y + picker_ui.query.top(reverse) {
+        picker_ui.results.update_dimensions(results, preview_side);
+        let inline_status_w = if status.y == input.y + picker_ui.query.top() {
             status.width
         } else {
             0
@@ -1350,12 +1331,10 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
             x.update_dimensions(&area);
         }
         if let Some(preview_ui) = preview_ui.as_mut() {
-            preview_ui.update_dimensions(&preview, reverse);
+            preview_ui.update_dimensions(&preview);
         }
     } else {
-        picker_ui
-            .results
-            .update_dimensions(results, reverse, preview_side);
+        picker_ui.results.update_dimensions(results, preview_side);
     }
 
     if let Some(preview_ui) = preview_ui.as_mut() {
@@ -2015,7 +1994,7 @@ mod test {
         let area = rect(80, 24);
         let layout = layout_of(&mut ui, &mut picker, &mut state, &mut footer, None, area);
 
-        assert_eq!(picker.query.top(false), 1);
+        assert_eq!(picker.query.top(), 1);
         assert_eq!(
             layout.input,
             Rect {
@@ -2044,6 +2023,7 @@ mod test {
         config_rev.status.template = r"\m/\t\s".to_string();
         config_rev.query.frame = FrameSetting {
             sides: Some(Borders::TOP),
+            ui_reverse: true,
             ..Default::default()
         };
         config_rev.ui.reverse = Some(true);
@@ -2066,7 +2046,7 @@ mod test {
         );
         assert_eq!(picker.query.width(), 73);
 
-        // With no_reverse = true, query keeps its TOP border even when ui.reverse = true
+        // Without ui_reverse, query keeps its TOP border even when ui.reverse = true
         let mut config_no_rev = RenderConfig::default();
         config_no_rev.status.show = true;
         config_no_rev.status.match_indent = false;
@@ -2074,7 +2054,6 @@ mod test {
         config_no_rev.status.template = r"\m/\t\s".to_string();
         config_no_rev.query.frame = FrameSetting {
             sides: Some(Borders::TOP),
-            no_reverse: true,
             ..Default::default()
         };
         config_no_rev.ui.reverse = Some(true);
@@ -2088,18 +2067,19 @@ mod test {
     }
 
     #[test]
-    fn footer_mirrors_frame_on_reverse_unless_no_reverse() {
+    fn footer_init_flips_frame_for_inverted_runtime_reverse() {
         let mut config = RenderConfig::default();
         config.ui.reverse = Some(true);
         config.footer = DisplayConfig {
             content: Some(StringOrVec::String("footer".into())),
             frame: FrameSetting {
                 sides: Some(Borders::TOP),
+                ui_reverse: true,
                 ..Default::default()
             },
             ..Default::default()
         };
-        let mut footer = DisplayUI::new(config.footer.clone());
+        let mut footer = DisplayUI::new_footer(config.footer.clone());
         let (mut ui, mut picker, mut state, _) = setup(config);
         layout_of(
             &mut ui,
@@ -2109,16 +2089,8 @@ mod test {
             None,
             rect(80, 24),
         );
-        assert_eq!(
-            footer.frame(ui.reverse()).sides(),
-            ratatui::widgets::Borders::BOTTOM
-        );
-
-        footer.config.frame.no_reverse = true;
-        assert_eq!(
-            footer.frame(ui.reverse()).sides(),
-            ratatui::widgets::Borders::TOP
-        );
+        assert!(!footer.reverse);
+        assert_eq!(footer.frame().sides(), ratatui::widgets::Borders::BOTTOM);
     }
 
     #[test]
@@ -2198,7 +2170,7 @@ mod test {
                 Some(&mut preview),
                 rect(80, 24),
             );
-            let frame = picker.results.frame(ui.reverse(), Some(side));
+            let frame = picker.results.frame(Some(side));
             assert_eq!(frame.sides(), border);
             let p = frame.padding.0;
             assert_eq!(
@@ -2218,7 +2190,7 @@ mod test {
             Some(&mut preview),
             rect(80, 24),
         );
-        let hidden_frame = picker.results.frame(ui.reverse(), None);
+        let hidden_frame = picker.results.frame(None);
         assert_eq!(hidden_frame.sides(), Borders::ALL);
         let p = hidden_frame.padding.0;
         assert_eq!((p.top, p.right, p.bottom, p.left), (1, 2, 3, 4));

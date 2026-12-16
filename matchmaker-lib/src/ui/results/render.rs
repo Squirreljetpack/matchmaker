@@ -237,7 +237,7 @@ impl ResultsUI {
     /// Formats, styles, and prefixes the row cells for a single item, then pushes to flat_rows.
     ///
     /// ### Parameters:
-    /// - `max_height`: If provided, truncates the row to this height. Uses `!self.reverse()` to truncate from the appropriate end.
+    /// - `max_height`: If provided, truncates the row to this height. Uses `!self.reverse` to truncate from the appropriate end.
     /// - `rows`: Rows are pushed directly here
     ///
     /// ### Requires:
@@ -500,8 +500,8 @@ impl ResultsUI {
     /// Draws the results pane: the border and row separators span the full
     /// pane, while only the table body is narrowed to the table content width
     /// in `Capped` mode so the row style does not bleed across the pane.
-    pub fn render(&self, frame: &mut Frame, area: Rect, reverse: bool, preview_side: Option<Side>) {
-        let effective = self.frame(reverse, preview_side);
+    pub fn render(&self, frame: &mut Frame, area: Rect, preview_side: Option<Side>) {
+        let effective = self.frame(preview_side);
         frame.render_widget(effective.as_static_block(), area);
 
         let inner = effective.inner_of(area);

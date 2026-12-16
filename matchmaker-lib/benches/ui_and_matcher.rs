@@ -97,13 +97,13 @@ fn bench_results_ui() {
     };
     let mut ui = ResultsUI::new(cfg);
     ui.init(&mut worker);
-    ui.update_dimensions(Rect::new(0, 0, 120, 40), false, None);
+    ui.update_dimensions(Rect::new(0, 0, 120, 40), None);
 
     let selector = Selector::new();
     let mut m = matcher();
 
     // Warm once to populate preferred widths and row_cache
-    ui.update_table(&mut worker, &selector, &mut m, false);
+    ui.update_table(&mut worker, &selector, &mut m);
 
     let iters = 200;
 
@@ -112,7 +112,7 @@ fn bench_results_ui() {
     for _ in 0..iters {
         ui.set_dirty();
         let t0 = Instant::now();
-        ui.update_table(&mut worker, &selector, &mut m, false);
+        ui.update_table(&mut worker, &selector, &mut m);
         cold.push(t0.elapsed());
         black_box(&ui.table);
     }
@@ -126,7 +126,7 @@ fn bench_results_ui() {
             ui.cursor_prev();
         }
         let t0 = Instant::now();
-        ui.update_table(&mut worker, &selector, &mut m, false);
+        ui.update_table(&mut worker, &selector, &mut m);
         cached_nav.push(t0.elapsed());
         black_box(&ui.table);
     }
@@ -135,7 +135,7 @@ fn bench_results_ui() {
     let mut clean_tick = Vec::with_capacity(iters);
     for _ in 0..iters {
         let t0 = Instant::now();
-        ui.update_table(&mut worker, &selector, &mut m, false);
+        ui.update_table(&mut worker, &selector, &mut m);
         clean_tick.push(t0.elapsed());
         black_box(&ui.table);
     }

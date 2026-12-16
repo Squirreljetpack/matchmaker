@@ -384,9 +384,9 @@ impl QueryUI {
     }
 
     /// The effective frame setting: `None` while `show_border` is false.
-    fn frame(&self, reverse: bool) -> Option<FrameSetting> {
+    fn frame(&self) -> Option<FrameSetting> {
         self.show_border
-            .then(|| self.config.frame.resolved(reverse))
+            .then(|| self.config.frame.resolved(super::reverse::get()))
     }
 
     fn effective_prompt_width(&self) -> u16 {
@@ -395,23 +395,23 @@ impl QueryUI {
     }
 
     pub fn left(&self) -> u16 {
-        self.frame(false).as_ref().map_or(0, FrameSetting::left) + self.effective_prompt_width()
+        self.frame().as_ref().map_or(0, FrameSetting::left) + self.effective_prompt_width()
     }
 
-    pub fn top(&self, reverse: bool) -> u16 {
-        self.frame(reverse).as_ref().map_or(0, FrameSetting::top)
+    pub fn top(&self) -> u16 {
+        self.frame().as_ref().map_or(0, FrameSetting::top)
     }
 
     /// Total height of the input bar, including the frame.
     pub fn height(&self) -> u16 {
-        1 + self.frame(false).as_ref().map_or(0, FrameSetting::height)
+        1 + self.frame().as_ref().map_or(0, FrameSetting::height)
     }
 
     /// Given a rect the widget is rendered with, produce the absolute position the cursor is rendered at.
-    pub fn cursor_offset(&self, rect: &Rect, reverse: bool) -> Position {
+    pub fn cursor_offset(&self, rect: &Rect) -> Position {
         Position::new(
             rect.x + self.left() + self.cursor_rel_offset(),
-            rect.y + self.top(reverse),
+            rect.y + self.top(),
         )
     }
 
@@ -420,7 +420,7 @@ impl QueryUI {
         self.widget_width = width;
         let text_width = width
             .saturating_sub(self.effective_prompt_width())
-            .saturating_sub(self.frame(false).as_ref().map_or(0, FrameSetting::width));
+            .saturating_sub(self.frame().as_ref().map_or(0, FrameSetting::width));
         if self.width != text_width {
             self.width = text_width;
         }
@@ -434,7 +434,7 @@ impl QueryUI {
 
     // ---------------------------------------
     /// remember to call scroll_to_cursor beforehand
-    pub fn make_input(&self, reverse: bool) -> Paragraph<'_> {
+    pub fn make_input(&self) -> Paragraph<'_> {
         let max_prompt = self.widget_width.saturating_sub(RESULTS_MIN_W);
         let mut line = trim_line_left_to_width(&self.prompt, max_prompt);
         line.push_span(Span::styled(
@@ -443,7 +443,7 @@ impl QueryUI {
         ));
 
         let paragraph = Paragraph::new(line);
-        match self.frame(reverse) {
+        match self.frame() {
             Some(frame) => paragraph.block(frame.as_static_block()),
             None => paragraph,
         }

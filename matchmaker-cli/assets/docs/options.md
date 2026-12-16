@@ -68,7 +68,7 @@ Bool values can be specified with true, false, or "".
 
 ```bash
 # Enable result wrapping and scroll wrapping
-mm p.w= r.r=
+mm p.w= ui.r=
 ```
 
 ### Collections (Lists/Vectors)
@@ -204,7 +204,7 @@ exact_match_bonus = 16
 
 #### Global UI (`ui.`)
 
-- `r`, `reverse`: (bool or null) Flip the vertical layout direction; null leaves auto-detection. When true, borders and vertical padding mirror across `TOP`/`BOTTOM` unless the frame sets `no_reverse = true`.
+- `r`, `reverse`: (bool or null) Flip the vertical layout direction; null leaves auto-detection. Frames opt into vertical border and padding mirroring with `ui_reverse = true`.
 - `tick_rate`: (number) Refresh rate of the UI (default 60).
 - `mouse_events`: (bool) Toggle mouse events (default true).
 - `mouse_scroll_debounce_ms`: (number) Debounce mouse scroll events in milliseconds. Set to 0 to disable debouncing.
@@ -401,7 +401,7 @@ Most UI components have a `frame` block. It draws an optional border and applies
 - `border_type` (alias `type`): Border glyphs, e.g. `Plain`, `Rounded`, `Double`, `Thick`. See <https://docs.rs/ratatui/latest/ratatui/widgets/enum.BorderType.html>.
 - `sides`: Which sides to draw (`TOP | BOTTOM | LEFT | RIGHT`, or `ALL`). An empty string (`sides = ""`) draws none. When omitted, all sides are drawn if `border_type` or a border color/modifier is set; otherwise none. A preview pane, and the results frame while a preview is visible, narrow omitted sides to the edge shared with the other pane.
 - `padding`: Space inside the frame. Accepts a number (all sides), `[horizontal, vertical]`, `[top, right, bottom, left]`, or an object such as `{ top = 1, left = 2 }` (omitted sides default to 0).
-- `no_reverse`: (bool) Keep explicit `TOP`/`BOTTOM` sides and vertical padding unmirrored when `ui.reverse` is active (default false).
+- `ui_reverse`: (bool) Mirror explicit `TOP`/`BOTTOM` sides and vertical padding when `ui.reverse` is active (default false).
 - `title`: Optional text to display on the top border.
 - `title_style`: [Style Settings](#style-settings) applied to the title.
 - `style`: [Style Settings](#style-settings) applied to the framed container area.

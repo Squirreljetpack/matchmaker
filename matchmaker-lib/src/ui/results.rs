@@ -59,6 +59,7 @@ pub struct ResultsUI {
     col_indices_buffer: Vec<u32>,
 
     pub config: ResultsConfig,
+    pub reverse: bool,
     pub status: Status,
 
     row_cache: [Vec<(u32, Vec<Text<'static>>, Vec<u16>)>; 2],
@@ -102,6 +103,7 @@ impl ResultsUI {
 
             status: Default::default(),
             config,
+            reverse: false,
 
             cursor_disabled: false,
             cursor_moved: None,
@@ -145,10 +147,17 @@ impl ResultsUI {
         &self.config.hidden_columns
     }
 
-    pub fn frame(&self, reverse: bool, preview_side: Option<Side>) -> FrameSetting {
+    pub fn set_reverse(&mut self, reverse: bool) {
+        if self.reverse != reverse {
+            self.reverse = reverse;
+            self.set_dirty();
+        }
+    }
+
+    pub fn frame(&self, preview_side: Option<Side>) -> FrameSetting {
         let base = &self.config.frame;
         let implicit_sides = base.sides.is_none() && !base.is_empty();
-        let mut frame = base.resolved(reverse);
+        let mut frame = base.resolved(self.reverse);
         if implicit_sides && let Some(side) = preview_side {
             frame.sides = Some(side.into());
         }
@@ -176,8 +185,8 @@ impl ResultsUI {
         frame
     }
 
-    pub fn update_dimensions(&mut self, area: Rect, reverse: bool, preview_side: Option<Side>) {
-        let new = self.frame(reverse, preview_side).inner_of(area);
+    pub fn update_dimensions(&mut self, area: Rect, preview_side: Option<Side>) {
+        let new = self.frame(preview_side).inner_of(area);
         if self.width != new.width || self.height != new.height {
             _info!("results area": area);
             if self.width != new.width {
@@ -470,18 +479,18 @@ mod tests {
         let selector = Selector::new();
         let mut m = matcher();
 
-        results.update_dimensions(Rect::new(0, 0, 40, 4), false, None);
+        results.update_dimensions(Rect::new(0, 0, 40, 4), None);
         // First pass gathers preferred widths; second builds the table.
-        results.update_table(&mut worker, &selector, &mut m, false);
-        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(results.row_data.len(), 4);
         assert_eq!(results.row_cache[0].len(), 4);
 
-        results.update_dimensions(Rect::new(0, 0, 40, 8), false, None);
+        results.update_dimensions(Rect::new(0, 0, 40, 8), None);
         assert!(results.changed[0]);
         assert_eq!(results.row_cache[0].len(), 4);
 
-        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(results.row_data.len(), 8);
     }
 
@@ -512,9 +521,9 @@ mod tests {
         let selector = Selector::new();
         let mut m = matcher();
 
-        results.update_dimensions(Rect::new(0, 0, 40, 4), false, None);
-        results.update_table(&mut worker, &selector, &mut m, false);
-        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_dimensions(Rect::new(0, 0, 40, 4), None);
+        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(results.row_cache[0].len(), 4);
 
         let target_id = results.row_cache[0][1].0;
@@ -528,7 +537,7 @@ mod tests {
 
         results.invalidate_rows([target_id]);
         assert!(results.changed[0]);
-        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m);
 
         let after = calls.lock().unwrap().clone();
         for (id, _, _) in &results.row_cache[0] {
@@ -545,7 +554,7 @@ mod tests {
         let before_noop = after;
         results.invalidate_rows([9999]);
         assert!(!results.changed[0]);
-        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(*calls.lock().unwrap(), before_noop);
     }
 }

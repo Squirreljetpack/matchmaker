@@ -5,6 +5,7 @@ mod input;
 mod overlay;
 mod preview;
 mod results;
+pub mod reverse;
 mod status;
 pub mod toast;
 pub mod utils;
@@ -79,6 +80,7 @@ impl UI {
             .into()
         }
         let reverse = config.ui.reverse == Some(true);
+        reverse::set(reverse);
 
         let outer_frame = config.ui.outer_frame.resolved(reverse);
         let ui_area = [
@@ -101,7 +103,7 @@ impl UI {
             toast: ToastUI::new(config.toast),
         };
 
-        let picker = PickerUI::new(
+        let mut picker = PickerUI::new(
             config.results,
             config.status,
             config.query,
@@ -109,6 +111,8 @@ impl UI {
             worker,
             selector,
         );
+        picker.results.set_reverse(reverse);
+        picker.header.set_reverse(reverse);
 
         #[allow(unused_mut)]
         let preview = if let Some(view) = view {
@@ -120,7 +124,7 @@ impl UI {
             None
         };
 
-        let mut footer = DisplayUI::new(config.footer);
+        let mut footer = DisplayUI::new_footer(config.footer);
         footer.set_reverse(!reverse);
 
         (ui, picker, footer, preview)
@@ -139,6 +143,8 @@ impl UI {
     ) -> (Self, PickerUI<T, D>) {
         assert!(!worker.columns.is_empty());
 
+        let reverse = config.ui.reverse == Some(true);
+        reverse::set(reverse);
         let ui = Self {
             layout: None,
             area: Rect::default(),
@@ -147,7 +153,7 @@ impl UI {
             toast: ToastUI::new(config.toast),
         };
 
-        let picker = PickerUI::new(
+        let mut picker = PickerUI::new(
             config.results,
             config.status,
             config.query,
@@ -155,6 +161,8 @@ impl UI {
             worker,
             Selector::new(),
         );
+        picker.results.set_reverse(reverse);
+        picker.header.set_reverse(reverse);
 
         (ui, picker)
     }
@@ -249,9 +257,9 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
     }
 
     /// Update the rendered table from the worker and current selections.
-    pub fn update_table(&mut self, matcher: &mut nucleo::Matcher, reverse: bool) {
+    pub fn update_table(&mut self, matcher: &mut nucleo::Matcher) {
         self.results
-            .update_table(&mut self.worker, &self.selector, matcher, reverse);
+            .update_table(&mut self.worker, &self.selector, matcher);
     }
 
     /// Clear the selections and flag the results for redraw (selection
@@ -297,7 +305,8 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
         _trace!(self.filtering);
     }
 
-    pub fn layout(&self, area: Rect, reverse: bool) -> [Rect; 4] {
+    pub fn layout(&self, area: Rect) -> [Rect; 4] {
+        let reverse = reverse::get();
         let PickerUI {
             query,
             header,
@@ -399,7 +408,7 @@ mod tests {
 
     #[test]
     fn picker_layout_stacks_sections() {
-        let (ui, picker) = test_ui(RenderConfig::default());
+        let (_ui, picker) = test_ui(RenderConfig::default());
 
         let area = Rect {
             x: 0,
@@ -407,7 +416,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [input, status, header, results] = picker.layout(area, ui.reverse());
+        let [input, status, header, results] = picker.layout(area);
 
         assert_eq!(
             input,
@@ -451,7 +460,7 @@ mod tests {
     fn picker_layout_reversed() {
         let mut config = RenderConfig::default();
         config.ui.reverse = Some(true);
-        let (ui, picker) = test_ui(config);
+        let (_ui, picker) = test_ui(config);
 
         let area = Rect {
             x: 0,
@@ -459,7 +468,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [input, status, header, results] = picker.layout(area, ui.reverse());
+        let [input, status, header, results] = picker.layout(area);
 
         // reversed: results at the top, input at the bottom
         assert_eq!(

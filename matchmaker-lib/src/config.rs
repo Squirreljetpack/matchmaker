@@ -606,6 +606,7 @@ impl Default for ToastConfig {
         Self {
             frame: FrameSetting {
                 sides: Some(Borders::TOP),
+                ui_reverse: true,
                 ..Default::default()
             },
             max_height: 5,
@@ -1054,20 +1055,25 @@ pub struct FrameSetting {
     #[serde(flatten)]
     #[partial(recurse)]
     pub border_style: StyleSetting,
-    /// Opt out of automatic vertical border/padding reversal when `ui.reverse` is enabled.
-    pub no_reverse: bool,
+    /// Apply `ui.reverse` vertical border/padding mirroring to this frame.
+    pub ui_reverse: bool,
 }
 
 impl FrameSetting {
     /// Resolve dynamic directional settings: mirror vertical border sides and
-    /// padding when `reverse` is active unless [`Self::no_reverse`] is set.
+    /// padding when `reverse` is active and [`Self::ui_reverse`] opts in.
     pub fn resolved(&self, reverse: bool) -> Self {
         let mut out = self.clone();
-        if reverse && !out.no_reverse {
-            out.sides = out.sides.map(mirror_vertical_borders);
-            std::mem::swap(&mut out.padding.0.top, &mut out.padding.0.bottom);
+        if reverse && out.ui_reverse {
+            out.mirror_vertical();
         }
         out
+    }
+
+    /// Flip vertical border sides and vertical padding in place.
+    pub fn mirror_vertical(&mut self) {
+        self.sides = self.sides.map(mirror_vertical_borders);
+        std::mem::swap(&mut self.padding.0.top, &mut self.padding.0.bottom);
     }
 
     pub fn as_block(&self) -> ratatui::widgets::Block<'_> {

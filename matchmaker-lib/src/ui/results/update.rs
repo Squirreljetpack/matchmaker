@@ -39,8 +39,8 @@ impl ResultsUI {
         worker: &mut Worker<T, D>,
         selector: &Selector,
         matcher: &mut nucleo::Matcher,
-        reverse: bool,
     ) {
+        let reverse = self.reverse;
         debug_assert!(
             !worker.columns.is_empty()
                 && (self.config.hidden_columns.mask_len() == worker.columns.len())

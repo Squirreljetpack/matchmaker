@@ -50,8 +50,17 @@ impl DisplayUI {
         }
     }
 
-    pub fn frame(&self, reverse: bool) -> FrameSetting {
-        self.config.frame.resolved(reverse)
+    /// Construct the footer display, pre-flipping its vertical frame so the
+    /// footer's inverted reverse orientation still mirrors like the rest of the ui.
+    pub fn new_footer(mut config: DisplayConfig) -> Self {
+        if config.frame.ui_reverse {
+            config.frame.mirror_vertical();
+        }
+        Self::new(config)
+    }
+
+    pub fn frame(&self) -> FrameSetting {
+        self.config.frame.resolved(self.reverse)
     }
 
     /// Refresh content and interactions from config.
@@ -247,7 +256,6 @@ impl DisplayUI {
 
     pub fn make_display(
         &mut self,
-        reverse: bool,
         result_widths: ResultWidths,
     ) -> (Table<'static>, Option<Paragraph<'static>>) {
         if self.dirty || self.cached_result_widths != result_widths {
@@ -262,7 +270,7 @@ impl DisplayUI {
             return (Table::default(), None);
         }
 
-        let frame = self.frame(reverse);
+        let frame = self.frame();
         let block = {
             let b = frame.as_static_block();
             if self.config.match_indent {
@@ -338,7 +346,7 @@ impl DisplayUI {
             );
 
         let paragraph = if self.is_single_column() && !self.text.is_empty() {
-            Some(self.make_full_width_row(reverse, result_indentation))
+            Some(self.make_full_width_row(result_indentation))
         } else {
             None
         };
@@ -347,11 +355,7 @@ impl DisplayUI {
     }
 
     /// Draw in the same area as display when self.single() to produce a full width row over the table area
-    pub fn make_full_width_row(
-        &self,
-        reverse: bool,
-        result_indentation: u16,
-    ) -> Paragraph<'static> {
+    pub fn make_full_width_row(&self, result_indentation: u16) -> Paragraph<'static> {
         // Compute padding
         let left = self.left_offset(result_indentation);
         let lines_height: u16 = if self.lines.is_empty() {
@@ -361,7 +365,7 @@ impl DisplayUI {
         } else {
             self.heights[1..].iter().sum()
         };
-        let frame = self.frame(reverse);
+        let frame = self.frame();
         let border_top = frame.top();
         let border_bottom = frame.height().saturating_sub(border_top);
         let top = border_top + if self.reverse { lines_height } else { 0 };
@@ -382,12 +386,12 @@ impl DisplayUI {
 
     /// Resolves a relative (x, y) position to an interactive action if one was defined.
     #[allow(non_snake_case)]
-    pub fn get_interaction(&self, reverse: bool, x: u16, y: u16) -> Option<String> {
+    pub fn get_interaction(&self, x: u16, y: u16) -> Option<String> {
         if !self.show || self.config.interactions.is_empty() || self.heights.is_empty() {
             return None;
         }
 
-        let border_top = self.frame(reverse).top();
+        let border_top = self.frame().top();
         if y < border_top {
             return None;
         }
@@ -525,7 +529,7 @@ mod tests {
         display.set("hello world");
         display.update_width(80);
 
-        let (_table, full_width) = display.make_display(false, (0, 0, vec![10, 20]));
+        let (_table, full_width) = display.make_display((0, 0, vec![10, 20]));
         assert!(full_width.is_some());
         assert_eq!(display.table.len(), 1);
         assert_eq!(display.table[0].len(), 1);
@@ -538,7 +542,7 @@ mod tests {
         display.push("col1");
         display.push("col2");
 
-        let (_table, full_width) = display.make_display(false, (0, 0, vec![10, 20]));
+        let (_table, full_width) = display.make_display((0, 0, vec![10, 20]));
         assert!(full_width.is_none());
         assert_eq!(display.table.len(), 1);
         assert_eq!(display.table[0].len(), 2);
@@ -557,7 +561,7 @@ mod tests {
         let mut display = DisplayUI::new(config);
         display.set("123456");
         display.update_width(5);
-        display.make_display(false, (0, 0, vec![5]));
+        display.make_display((0, 0, vec![5]));
 
         // Heights should be 2 lines ("1234↵", "56")
         assert_eq!(display.heights, vec![2]);
@@ -565,13 +569,13 @@ mod tests {
 
         // Click on (x=2, y=0) -> X = 2 -> "first_line"
         assert_eq!(
-            display.get_interaction(false, 2, 0),
+            display.get_interaction(2, 0),
             Some("first_line".to_string())
         );
 
         // Click on (x=1, y=1) -> X = 1 * 5 + 1 = 6 -> "second_line"
         assert_eq!(
-            display.get_interaction(false, 1, 1),
+            display.get_interaction(1, 1),
             Some("second_line".to_string())
         );
     }
@@ -597,21 +601,15 @@ mod tests {
         display.push("ab"); // raw width 2
         display.push("xyz"); // raw width 3
 
-        display.make_display(false, (0, 0, vec![3, 0, 3]));
+        display.make_display((0, 0, vec![3, 0, 3]));
 
         // x=4: starts in col 2 (at screen x=3), surplus x = 1.
         // X = raw_w(col0) [6] + raw_w(col1) [2] + surplus_x [1] = 9.
         // Index 9 in interactions -> "col2" (since 9 >= 8)
-        assert_eq!(
-            display.get_interaction(false, 4, 0),
-            Some("col2".to_string())
-        );
+        assert_eq!(display.get_interaction(4, 0), Some("col2".to_string()));
 
         // x=1: inside col 0 -> surplus x = 1 -> X = 1 -> "col0"
-        assert_eq!(
-            display.get_interaction(false, 1, 0),
-            Some("col0".to_string())
-        );
+        assert_eq!(display.get_interaction(1, 0), Some("col0".to_string()));
     }
 
     #[test]
@@ -629,18 +627,12 @@ mod tests {
             vec![Line::from("row1_col0"), Line::from("row1_col1")],
         ]);
 
-        display.make_display(false, (0, 0, vec![10, 10]));
+        display.make_display((0, 0, vec![10, 10]));
         assert_eq!(display.heights, vec![1, 1]);
 
-        assert_eq!(
-            display.get_interaction(false, 2, 0),
-            Some("header_r0".to_string())
-        );
-        assert_eq!(
-            display.get_interaction(false, 2, 1),
-            Some("header_r1".to_string())
-        );
-        assert_eq!(display.get_interaction(false, 2, 2), None);
+        assert_eq!(display.get_interaction(2, 0), Some("header_r0".to_string()));
+        assert_eq!(display.get_interaction(2, 1), Some("header_r1".to_string()));
+        assert_eq!(display.get_interaction(2, 2), None);
     }
 
     #[test]
@@ -658,27 +650,24 @@ mod tests {
         display.push("123456"); // wraps to 2 lines at width 5 ("1234↵", "56")
         display.push("abc"); // 1 line at width 5
 
-        display.make_display(false, (0, 0, vec![5, 5]));
+        display.make_display((0, 0, vec![5, 5]));
         assert_eq!(display.heights, vec![2]);
         assert_eq!(display.height(), 2);
 
         // Click on col 0, line 0 -> (x=1, y=0) -> X = 1 -> "col0_line0"
         assert_eq!(
-            display.get_interaction(false, 1, 0),
+            display.get_interaction(1, 0),
             Some("col0_line0".to_string())
         );
 
         // Click on col 0, line 1 -> (x=1, y=1) -> X = 0 + 1 * 5 + 1 = 6 -> "col1" (or at x=0, y=1: X = 5 -> "col0_line1")
         assert_eq!(
-            display.get_interaction(false, 0, 1),
+            display.get_interaction(0, 1),
             Some("col0_line1".to_string())
         );
 
         // Click on col 1, line 0 -> (x=6, y=0) -> col 1 start is at x=5, surplus x=1 -> X = 6 + 0*5 + 1 = 7 -> "col1"
-        assert_eq!(
-            display.get_interaction(false, 6, 0),
-            Some("col1".to_string())
-        );
+        assert_eq!(display.get_interaction(6, 0), Some("col1".to_string()));
     }
 
     #[test]
@@ -692,24 +681,15 @@ mod tests {
         display.push("world"); // raw width 5
 
         // Col 0 width 5, Col spacing 2, Col 1 width 5
-        display.make_display(false, (0, 2, vec![5, 5]));
+        display.make_display((0, 2, vec![5, 5]));
 
         // x=2 is in col 0 (x: 0..5) -> X = 2 -> "col0"
-        assert_eq!(
-            display.get_interaction(false, 2, 0),
-            Some("col0".to_string())
-        );
+        assert_eq!(display.get_interaction(2, 0), Some("col0".to_string()));
 
         // x=5 or 6 is in spacing (5..7) -> past col 0 end (5), before col 1 start (7)
         // x=7 is start of col 1 -> surplus x = 0 -> X = 5 + 0 = 5 -> "col1"
-        assert_eq!(
-            display.get_interaction(false, 7, 0),
-            Some("col1".to_string())
-        );
-        assert_eq!(
-            display.get_interaction(false, 8, 0),
-            Some("col1".to_string())
-        );
+        assert_eq!(display.get_interaction(7, 0), Some("col1".to_string()));
+        assert_eq!(display.get_interaction(8, 0), Some("col1".to_string()));
     }
 
     #[test]
@@ -720,7 +700,7 @@ mod tests {
             vec![Line::from("table_r0_c0"), Line::from("table_r0_c1")],
             vec![Line::from("table_r1_c0"), Line::from("table_r1_c1")],
         ]);
-        display.make_display(false, (0, 0, vec![10, 10]));
+        display.make_display((0, 0, vec![10, 10]));
 
         // Default order (!reverse): text first, then table rows
         assert_eq!(display.table.len(), 3);
@@ -730,7 +710,7 @@ mod tests {
 
         // When reverse = true: table rows first (in original order), then text
         display.set_reverse(true);
-        display.make_display(false, (0, 0, vec![10, 10]));
+        display.make_display((0, 0, vec![10, 10]));
 
         assert_eq!(display.table.len(), 3);
         assert_eq!(display.table[0][0].lines[0].spans[0].content, "table_r0_c0");
@@ -753,16 +733,16 @@ mod tests {
         let mut display = DisplayUI::new(config);
         display.header_table(vec![vec![Line::from("table_r0_c0")]]);
         display.set_reverse(true);
-        display.make_display(false, (0, 0, vec![10]));
+        display.make_display((0, 0, vec![10]));
 
         // Row 0 is table_r0
         assert_eq!(
-            display.get_interaction(false, 2, 0),
+            display.get_interaction(2, 0),
             Some("table_r0_action".to_string())
         );
         // Row 1 is header_text
         assert_eq!(
-            display.get_interaction(false, 2, 1),
+            display.get_interaction(2, 1),
             Some("text_action".to_string())
         );
     }

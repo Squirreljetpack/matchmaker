@@ -197,20 +197,20 @@ impl ToastUI {
         self.config.wrap
     }
 
-    pub fn inner_of(&self, area: Rect, reverse: bool) -> Rect {
-        self.frame(reverse).inner_of(area)
+    pub fn inner_of(&self, area: Rect) -> Rect {
+        self.frame().inner_of(area)
     }
 
-    pub fn inner_area(&self, reverse: bool) -> Rect {
-        self.inner_of(self.area, reverse)
+    pub fn inner_area(&self) -> Rect {
+        self.inner_of(self.area)
     }
 
-    fn frame(&self, reverse: bool) -> FrameSetting {
-        self.config.frame.resolved(reverse)
+    fn frame(&self) -> FrameSetting {
+        self.config.frame.resolved(super::reverse::get())
     }
 
     /// Rows the toast occupies: up to `max_height` message rows plus the frame.
-    pub fn height(&self, width: u16, reverse: bool) -> u16 {
+    pub fn height(&self, width: u16) -> u16 {
         if self.config.max_height == 0 {
             return 0;
         }
@@ -220,22 +220,21 @@ impl ToastUI {
             return 0;
         }
 
-        let rows = self.rows(&entries, width, reverse);
+        let rows = self.rows(&entries, width);
         if rows == 0 {
             return 0;
         }
 
-        (rows.min(self.config.max_height as usize) as u16)
-            .saturating_add(self.frame(reverse).height())
+        (rows.min(self.config.max_height as usize) as u16).saturating_add(self.frame().height())
     }
 
     /// Store the allotted area and update the scroll offset.
-    pub fn update(&mut self, area: Rect, reverse: bool) {
+    pub fn update(&mut self, area: Rect) {
         self.area = area;
 
         let entries = entries();
-        let rows = self.rows(&entries, area.width, reverse);
-        let max = self.max_offset(rows, reverse);
+        let rows = self.rows(&entries, area.width);
+        let max = self.max_offset(rows);
 
         self.offset = if self.follow {
             max
@@ -243,23 +242,22 @@ impl ToastUI {
             self.offset.min(max)
         };
 
-        if rows <= self.visible_rows(reverse) as usize {
+        if rows <= self.visible_rows() as usize {
             self.follow = true;
         }
     }
 
     /// Scroll by `delta` message rows.
-    pub fn scroll(&mut self, delta: i16, reverse: bool) {
-        let rows = self.rows(&entries(), self.area.width, reverse);
-        let max = self.max_offset(rows, reverse);
+    pub fn scroll(&mut self, delta: i16) {
+        let rows = self.rows(&entries(), self.area.width);
+        let max = self.max_offset(rows);
 
         self.offset = (self.offset as i32 + delta as i32).clamp(0, max as i32) as u16;
         self.follow = self.offset == max;
     }
 
-    /// Render into `area`, mirroring the frame vertically when `reverse` is set
-    /// because the toast then sits at the top edge of the ui.
-    pub fn render(&self, frame: &mut Frame, area: Rect, reverse: bool) {
+    /// Render into `area`.
+    pub fn render(&self, frame: &mut Frame, area: Rect) {
         if area.height == 0 {
             return;
         }
@@ -271,28 +269,28 @@ impl ToastUI {
 
         let widget = self
             .paragraph(&entries)
-            .block(self.block(reverse))
+            .block(self.block())
             .scroll((self.offset, 0));
 
         frame.render_widget(widget, area);
     }
 
-    fn block(&self, reverse: bool) -> ratatui::widgets::Block<'static> {
-        self.frame(reverse).as_static_block()
+    fn block(&self) -> ratatui::widgets::Block<'static> {
+        self.frame().as_static_block()
     }
 
-    fn visible_rows(&self, reverse: bool) -> u16 {
-        self.frame(reverse).inner_of(self.area).height
+    fn visible_rows(&self) -> u16 {
+        self.frame().inner_of(self.area).height
     }
 
-    fn max_offset(&self, rows: usize, reverse: bool) -> u16 {
-        rows.saturating_sub(self.visible_rows(reverse) as usize)
+    fn max_offset(&self, rows: usize) -> u16 {
+        rows.saturating_sub(self.visible_rows() as usize)
             .min(u16::MAX as usize) as u16
     }
 
     /// Message rows after wrapping; the frame is not counted.
-    fn rows(&self, entries: &[ToastEntry], width: u16, reverse: bool) -> usize {
-        let width = width.saturating_sub(self.frame(reverse).width());
+    fn rows(&self, entries: &[ToastEntry], width: u16) -> usize {
+        let width = width.saturating_sub(self.frame().width());
         if width == 0 {
             return 0;
         }

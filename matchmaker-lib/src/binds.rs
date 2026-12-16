@@ -103,6 +103,9 @@ impl<A: ActionExt> BindMap<A> {
             key!(alt-shift-a) => Action::Pos(0),
             key!(alt-shift-e) => Action::Pos(-1),
 
+            key!(ctrl-j) => Action::Down(1),
+            key!(ctrl-k) => Action::Up(1),
+
             // not currently supported by crossterm
             // "shift+scrollup" = "PreviewUp"
             // "shift+scrolldown" = "PreviewDown"

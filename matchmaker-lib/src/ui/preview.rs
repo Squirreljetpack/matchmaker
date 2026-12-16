@@ -120,8 +120,8 @@ impl PreviewUI {
 
     // --------------------------------------------------
 
-    pub fn update_dimensions(&mut self, area: &Rect, reverse: bool) {
-        self.area = self.frame(reverse).inner_of(*area);
+    pub fn update_dimensions(&mut self, area: &Rect) {
+        self.area = self.frame().inner_of(*area);
         if self.config.reevaluate_show_on_resize {
             self.reevaluate_show_condition([area.width, area.height], false);
         }
@@ -176,7 +176,8 @@ impl PreviewUI {
         self.setting().map(|x| x.command.as_str()).unwrap_or("")
     }
 
-    pub fn frame(&self, reverse: bool) -> FrameSetting {
+    pub fn frame(&self) -> FrameSetting {
+        let reverse = super::reverse::get();
         #[cfg(feature = "partial")]
         {
             let Some(setting) = self.setting() else {
@@ -531,14 +532,14 @@ impl PreviewUI {
     }
     // --------------------------
 
-    pub fn drag_width(&self, reverse: bool) -> u16 {
+    pub fn drag_width(&self) -> u16 {
         self.config.drag_width.unwrap_or_else(|| {
             let side = self.setting().map(|s| s.layout.side).unwrap_or(Side::Right);
-            self.frame(reverse).dimension(side.opposite())
+            self.frame().dimension(side.opposite())
         })
     }
 
-    pub fn split(&self, area: Rect, reverse: bool) -> [Rect; 2] {
+    pub fn split(&self, area: Rect) -> [Rect; 2] {
         use ratatui::layout::{Constraint, Direction, Layout};
 
         let Some(setting) = self.setting() else {
@@ -558,8 +559,8 @@ impl PreviewUI {
         };
 
         let border_offset = match layout.side {
-            Side::Left | Side::Right => self.frame(reverse).width(),
-            Side::Top | Side::Bottom => self.frame(reverse).height(),
+            Side::Left | Side::Right => self.frame().width(),
+            Side::Top | Side::Bottom => self.frame().height(),
         };
 
         let side_size = if let Some(size) = self.current_dimension {
@@ -636,8 +637,8 @@ impl PreviewUI {
             let setting = self.setting();
             let side = setting.map(|s| &s.layout.side).unwrap_or(&Side::Right);
             match side {
-                Side::Left | Side::Right => self.area.width + self.frame(false).width(),
-                Side::Top | Side::Bottom => self.area.height + self.frame(false).height(),
+                Side::Left | Side::Right => self.area.width + self.frame().width(),
+                Side::Top | Side::Bottom => self.area.height + self.frame().height(),
             }
         }
     }
@@ -998,7 +999,7 @@ mod tests {
         );
         config.frame = themed_global_frame();
 
-        let frame = preview_with(config).frame(false);
+        let frame = preview_with(config).frame();
 
         assert_eq!(
             frame.border_type,
@@ -1041,7 +1042,7 @@ mod tests {
         config.frame = themed_global_frame();
         config.frame.title = "Theme".into();
 
-        let frame = preview_with(config).frame(false);
+        let frame = preview_with(config).frame();
 
         assert_eq!(
             frame.padding.0,
@@ -1061,7 +1062,7 @@ mod tests {
         config.frame = themed_global_frame();
         config.frame.sides = None;
 
-        let frame = preview_with(config).frame(false);
+        let frame = preview_with(config).frame();
 
         assert_eq!(
             frame.sides,
@@ -1081,7 +1082,7 @@ mod tests {
             },
         );
 
-        assert_eq!(preview_with(config).frame(false).sides, Some(Borders::LEFT));
+        assert_eq!(preview_with(config).frame().sides, Some(Borders::LEFT));
     }
 
     #[test]
@@ -1144,7 +1145,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [preview_rect, picker_rect] = preview.split(area, false);
+        let [preview_rect, picker_rect] = preview.split(area);
 
         // the conflicting minimum is dropped, so the 60% (48) clamps down to
         // max (20) plus the 2 cell border padding
@@ -1161,7 +1162,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [preview_rect, picker_rect] = preview.split(area, false);
+        let [preview_rect, picker_rect] = preview.split(area);
 
         // 60% of 80 = 48, clamped to [15, 50] (+ 2 border padding)
         assert_eq!(
@@ -1193,7 +1194,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [preview_rect, picker_rect] = preview.split(area, false);
+        let [preview_rect, picker_rect] = preview.split(area);
 
         // 60% of 24 = 14, clamped up to the 15 minimum
         assert_eq!(
@@ -1219,15 +1220,12 @@ mod tests {
     #[test]
     fn split_respects_current_dimension() {
         let mut preview = test_preview(Side::Right);
-        preview.update_dimensions(
-            &Rect {
-                x: 0,
-                y: 0,
-                width: 80,
-                height: 24,
-            },
-            false,
-        );
+        preview.update_dimensions(&Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        });
         preview.shrink(10);
 
         let area = Rect {
@@ -1236,7 +1234,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [preview_rect, picker_rect] = preview.split(area, false);
+        let [preview_rect, picker_rect] = preview.split(area);
 
         // initial size is 80 (78 inner + 2 border padding); shrunk by 10
         assert_eq!(
@@ -1262,15 +1260,12 @@ mod tests {
     #[test]
     fn split_expand_resets_current_dimension() {
         let mut preview = test_preview(Side::Right);
-        preview.update_dimensions(
-            &Rect {
-                x: 0,
-                y: 0,
-                width: 80,
-                height: 24,
-            },
-            false,
-        );
+        preview.update_dimensions(&Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        });
         preview.shrink(10);
         preview.expand(0);
 
@@ -1280,7 +1275,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [preview_rect, _picker_rect] = preview.split(area, false);
+        let [preview_rect, _picker_rect] = preview.split(area);
 
         // expand(0) resets the custom dimension, back to the 60% default
         assert_eq!(
@@ -1326,15 +1321,12 @@ mod tests {
             config,
             [80, 24],
         );
-        preview.update_dimensions(
-            &Rect {
-                x: 0,
-                y: 0,
-                width: 80,
-                height: 24,
-            },
-            false,
-        );
+        preview.update_dimensions(&Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        });
         assert_eq!(preview.initial().header_lines, 2, "the header is pinned");
         assert_eq!(preview.text_offset(), 2, "the body starts under the header");
 
@@ -1487,15 +1479,12 @@ mod tests {
             [80, 24],
         );
         preview.set_picker(Some(Picker::halfblocks()));
-        preview.update_dimensions(
-            &Rect {
-                x: 0,
-                y: 0,
-                width: 80,
-                height: 24,
-            },
-            false,
-        );
+        preview.update_dimensions(&Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        });
         (preview, override_)
     }
 

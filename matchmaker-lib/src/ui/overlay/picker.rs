@@ -303,8 +303,12 @@ where
         let cursor_byte = self.query.byte_index(self.query.cursor() as usize);
         self.results
             .update_active_column(worker.query.active_column_index(cursor_byte));
-        self.results
-            .update_table(worker, &self.selector, &mut crate::matcher::matcher());
+        self.results.update_table(
+            worker,
+            &self.selector,
+            &mut crate::matcher::matcher(),
+            false,
+        );
 
         if self.config.outer_dim {
             dim_surroundings(frame, self.area);
@@ -317,14 +321,14 @@ where
         let [input, results] = self.inner_chunks(inner);
 
         // Query input (mirrors render::render_input)
-        let p = self.query.cursor_offset(&input);
+        let p = self.query.cursor_offset(&input, false);
         if let CursorSetting::Default = self.query.config.cursor {
             frame.set_cursor_position(p);
         }
-        frame.render_widget(self.query.make_input(), input);
+        frame.render_widget(self.query.make_input(false), input);
 
         // Results
-        self.results.render(frame, results);
+        self.results.render(frame, results, false, None);
     }
 
     fn area(&mut self, ui_area: &Rect, layout: &OverlayLayoutSettings) {
@@ -335,7 +339,7 @@ where
         self.query.update_width(input.width);
 
         let old = (self.results.width(), self.results.height());
-        self.results.update_dimensions(results);
+        self.results.update_dimensions(results, false, None);
         if (self.results.width(), self.results.height()) != old {
             self.results.invalidate_widths();
         }

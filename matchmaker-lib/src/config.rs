@@ -138,6 +138,9 @@ pub struct UiConfig {
     #[partial(recurse)]
     #[partial(alias = "of")]
     pub outer_frame: FrameSetting,
+    /// Flip the vertical layout direction; `None` auto-detects fullscreen top/bottom cursor placement.
+    #[partial(alias = "r")]
+    pub reverse: Option<bool>,
     pub tick_rate: u8, // separate from render, but best place ig
     pub mouse_events: bool,
     /// Debounce interval for mouse scroll events in milliseconds.
@@ -152,6 +155,7 @@ impl Default for UiConfig {
         Self {
             frame: Default::default(),
             outer_frame: Default::default(),
+            reverse: None,
             tick_rate: 60,
             mouse_events: true,
             mouse_scroll_debounce_ms: 0,
@@ -300,6 +304,10 @@ pub struct ResultsConfig {
     #[partial(recurse)]
     #[partial(alias = "f")]
     pub frame: FrameSetting,
+    /// Orient the frame padding along the active preview layout: zero the
+    /// perpendicular axis while the preview is visible and mirror the
+    /// remaining axis when the preview sits on the left or bottom edge.
+    pub oriented_padding: bool,
 
     // prefixes
     #[serde(deserialize_with = "deserialize_string_or_char_as_double_width")]
@@ -353,8 +361,6 @@ pub struct ResultsConfig {
     pub scroll_wrap: bool,
     #[partial(alias = "sp")]
     pub scroll_padding: u16,
-    #[partial(alias = "r")]
-    pub reverse: Option<bool>,
 
     // wrap
     #[partial(alias = "w")]
@@ -428,6 +434,7 @@ impl Default for ResultsConfig {
     fn default() -> Self {
         ResultsConfig {
             frame: Default::default(),
+            oriented_padding: false,
 
             multi_prefix: "▌ ".to_string(),
             default_prefix: Default::default(),
@@ -461,7 +468,6 @@ impl Default for ResultsConfig {
 
             scroll_wrap: false,
             scroll_padding: 2,
-            reverse: None,
 
             wrap: false,
             min_width: 2,
@@ -1023,13 +1029,12 @@ pub struct FrameSetting {
     #[serde(alias = "type", deserialize_with = "camelcase_normalized_option")]
     pub border_type: Option<BorderType>,
     /// Given as sides joined by `|`. i.e.:
-    /// `sides = "TOP | BOTTOM"``
+    /// `sides = "TOP | BOTTOM"`
     /// `sides = "ALL"`
     /// When omitted, this either ALL or the side that sits between results and the corresponding layout if either padding or type are specified, otherwise NONE.
     ///
     /// An empty string enforces no sides:
     /// `sides = ""`
-    // #[serde(deserialize_with = "uppercase_normalized_option")] // need ratatui bitflags to use transparent
     pub sides: Option<Borders>,
     /// Supply as either 1, 2, or 4 numbers for:
     ///
@@ -1040,15 +1045,27 @@ pub struct FrameSetting {
     /// respectively.
     pub padding: Padding,
     pub title: String,
-    // #[serde(deserialize_with = "transform_uppercase")]
     pub title_style: StyleSetting,
     pub style: StyleSetting,
     #[serde(flatten)]
     #[partial(recurse)]
     pub border_style: StyleSetting,
+    /// Opt out of automatic vertical border/padding reversal when `ui.reverse` is enabled.
+    pub no_reverse: bool,
 }
 
 impl FrameSetting {
+    /// Resolve dynamic directional settings: mirror vertical border sides and
+    /// padding when `reverse` is active unless [`Self::no_reverse`] is set.
+    pub fn resolved(&self, reverse: bool) -> Self {
+        let mut out = self.clone();
+        if reverse && !out.no_reverse {
+            out.sides = out.sides.map(mirror_vertical_borders);
+            std::mem::swap(&mut out.padding.0.top, &mut out.padding.0.bottom);
+        }
+        out
+    }
+
     pub fn as_block(&self) -> ratatui::widgets::Block<'_> {
         let mut ret = ratatui::widgets::Block::default()
             .padding(self.padding.0)
@@ -1168,6 +1185,24 @@ impl FrameSetting {
             Side::Bottom => self.height() - self.top(),
         }
     }
+}
+
+fn mirror_vertical_borders(sides: Borders) -> Borders {
+    let mut mirrored = sides;
+
+    if sides.contains(Borders::TOP) {
+        mirrored.insert(Borders::BOTTOM);
+    } else {
+        mirrored.remove(Borders::BOTTOM);
+    }
+
+    if sides.contains(Borders::BOTTOM) {
+        mirrored.insert(Borders::TOP);
+    } else {
+        mirrored.remove(Borders::TOP);
+    }
+
+    mirrored
 }
 
 // how to determine how many rows to allocate?

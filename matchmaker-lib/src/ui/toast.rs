@@ -10,10 +10,10 @@ use ratatui::{
     layout::Rect,
     style::Style,
     text::{Line, Span},
-    widgets::{Borders, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
 
-use crate::config::ToastConfig;
+use crate::config::{FrameSetting, ToastConfig};
 
 /// A toast entry: a prefix rendered once, followed by its messages joined
 /// with `, `.
@@ -189,8 +189,12 @@ impl ToastUI {
         }
     }
 
+    fn frame(&self, reverse: bool) -> FrameSetting {
+        self.config.frame.resolved(reverse)
+    }
+
     /// Rows the toast occupies: up to `max_height` message rows plus the frame.
-    pub fn height(&self, width: u16) -> u16 {
+    pub fn height(&self, width: u16, reverse: bool) -> u16 {
         if self.config.max_height == 0 {
             return 0;
         }
@@ -200,22 +204,22 @@ impl ToastUI {
             return 0;
         }
 
-        let rows = self.rows(&entries, width);
+        let rows = self.rows(&entries, width, reverse);
         if rows == 0 {
             return 0;
         }
 
         (rows.min(self.config.max_height as usize) as u16)
-            .saturating_add(self.config.frame.height())
+            .saturating_add(self.frame(reverse).height())
     }
 
     /// Store the allotted area and update the scroll offset.
-    pub fn update(&mut self, area: Rect) {
+    pub fn update(&mut self, area: Rect, reverse: bool) {
         self.area = area;
 
         let entries = entries();
-        let rows = self.rows(&entries, area.width);
-        let max = self.max_offset(rows);
+        let rows = self.rows(&entries, area.width, reverse);
+        let max = self.max_offset(rows, reverse);
 
         self.offset = if self.follow {
             max
@@ -223,15 +227,15 @@ impl ToastUI {
             self.offset.min(max)
         };
 
-        if rows <= self.visible_rows() as usize {
+        if rows <= self.visible_rows(reverse) as usize {
             self.follow = true;
         }
     }
 
     /// Scroll by `delta` message rows.
-    pub fn scroll(&mut self, delta: i16) {
-        let rows = self.rows(&entries(), self.area.width);
-        let max = self.max_offset(rows);
+    pub fn scroll(&mut self, delta: i16, reverse: bool) {
+        let rows = self.rows(&entries(), self.area.width, reverse);
+        let max = self.max_offset(rows, reverse);
 
         self.offset = (self.offset as i32 + delta as i32).clamp(0, max as i32) as u16;
         self.follow = self.offset == max;
@@ -258,27 +262,21 @@ impl ToastUI {
     }
 
     fn block(&self, reverse: bool) -> ratatui::widgets::Block<'static> {
-        let mut frame = self.config.frame.clone();
-
-        if reverse {
-            frame.sides = frame.sides.map(mirror_vertical);
-        }
-
-        frame.as_static_block()
+        self.frame(reverse).as_static_block()
     }
 
-    fn visible_rows(&self) -> u16 {
-        self.config.frame.inner_of(self.area).height
+    fn visible_rows(&self, reverse: bool) -> u16 {
+        self.frame(reverse).inner_of(self.area).height
     }
 
-    fn max_offset(&self, rows: usize) -> u16 {
-        rows.saturating_sub(self.visible_rows() as usize)
+    fn max_offset(&self, rows: usize, reverse: bool) -> u16 {
+        rows.saturating_sub(self.visible_rows(reverse) as usize)
             .min(u16::MAX as usize) as u16
     }
 
     /// Message rows after wrapping; the frame is not counted.
-    fn rows(&self, entries: &[ToastEntry], width: u16) -> usize {
-        let width = width.saturating_sub(self.config.frame.width());
+    fn rows(&self, entries: &[ToastEntry], width: u16, reverse: bool) -> usize {
+        let width = width.saturating_sub(self.frame(reverse).width());
         if width == 0 {
             return 0;
         }
@@ -322,26 +320,6 @@ impl ToastUI {
 
         Line::from(spans)
     }
-}
-
-/// Mirror the horizontal border sides so a frame drawn at the top edge of the
-/// ui separates the toast from the footer below it.
-fn mirror_vertical(sides: Borders) -> Borders {
-    let mut mirrored = sides;
-
-    if sides.contains(Borders::TOP) {
-        mirrored.insert(Borders::BOTTOM);
-    } else {
-        mirrored.remove(Borders::BOTTOM);
-    }
-
-    if sides.contains(Borders::BOTTOM) {
-        mirrored.insert(Borders::TOP);
-    } else {
-        mirrored.remove(Borders::TOP);
-    }
-
-    mirrored
 }
 
 #[cfg(test)]

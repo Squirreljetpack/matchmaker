@@ -39,6 +39,7 @@ impl ResultsUI {
         worker: &mut Worker<T, D>,
         selector: &Selector,
         matcher: &mut nucleo::Matcher,
+        reverse: bool,
     ) {
         debug_assert!(
             !worker.columns.is_empty()
@@ -121,7 +122,7 @@ impl ResultsUI {
             selector,
             !self.cursor_disabled,
             (self.height, false),
-            !self.reverse(),
+            !reverse,
             &mut rows,
             None,
         ) {
@@ -156,8 +157,8 @@ impl ResultsUI {
                     worker,
                     selector,
                     false,
-                    (scroll_padding.saturating_sub(after_height), self.reverse()),
-                    self.reverse(),
+                    (scroll_padding.saturating_sub(after_height), reverse),
+                    reverse,
                     &mut after_rows,
                     Some(&mut after_row_data),
                 ) {
@@ -223,8 +224,8 @@ impl ResultsUI {
                 worker,
                 selector,
                 false,
-                (max_h, !self.reverse()),
-                !self.reverse(),
+                (max_h, !reverse),
+                !reverse,
                 &mut rows,
                 None,
             ) {
@@ -252,7 +253,7 @@ impl ResultsUI {
         // Step 4: Normalize the walk buffers. `rows` and `row_data` are
         // reversed together in normal mode; in reverse mode both stay in walk
         // order for Step 6 to emit alongside the after-cursor buffers.
-        if !self.reverse() {
+        if !reverse {
             rows.reverse();
             self.row_data.reverse();
         }
@@ -320,7 +321,7 @@ impl ResultsUI {
                 }
 
                 // Check if we need to truncate
-                let max_h = (remaining_height, self.reverse());
+                let max_h = (remaining_height, reverse);
 
                 // Add item
                 if let Some((h, _truncated)) = self.get_row(
@@ -330,7 +331,7 @@ impl ResultsUI {
                     selector,
                     false,
                     max_h,
-                    self.reverse(),
+                    reverse,
                     &mut after_rows,
                     Some(&mut after_row_data),
                 ) {
@@ -351,7 +352,7 @@ impl ResultsUI {
         // Step 6: Emit the buffers in display order. `after_rows` and
         // `after_row_data` are built in walk order, so when they are reversed
         // here every item's rows and entries were pre-reversed by `get_row`.
-        if self.reverse() {
+        if reverse {
             after_rows.reverse();
             after_rows.append(&mut rows);
             rows = after_rows;
@@ -448,7 +449,7 @@ impl ResultsUI {
         // Rows and row_data are already in display order; all styling is
         // applied inside `get_row`.
         let mut final_rows: Vec<Row> = rows;
-        self.pad_top = if self.reverse() { remaining_height } else { 0 };
+        self.pad_top = if reverse { remaining_height } else { 0 };
 
         self.separator_offsets.clear();
         if self.hr() {

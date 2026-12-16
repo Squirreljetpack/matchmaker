@@ -7,6 +7,7 @@ max = 120
 
 [ui]
 # frame    = { color = "blue", bg = "#282828" }
+# reverse = auto
 tick_rate = 30
 
 [query]
@@ -28,7 +29,6 @@ current.bg = "Black"
 current.modifier = "BOLD"
 match_style.fg = "Green"
 
-# reverse = auto
 wrap = true
 
 scroll_wrap = true

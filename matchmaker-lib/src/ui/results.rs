@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::{
     SSS,
     collections::HiddenColumns,
-    config::{HorizontalSeparator, ResultsConfig, RowConnectionStyle},
+    config::{FrameSetting, HorizontalSeparator, ResultsConfig, RowConnectionStyle, Side},
     nucleo::{Status, Worker, new_snapshot},
     utils::{
         string::{fit_width, substitute_escaped},
@@ -145,8 +145,39 @@ impl ResultsUI {
         &self.config.hidden_columns
     }
 
-    pub fn update_dimensions(&mut self, area: Rect) {
-        let new = self.config.frame.inner_of(area);
+    pub fn frame(&self, reverse: bool, preview_side: Option<Side>) -> FrameSetting {
+        let base = &self.config.frame;
+        let implicit_sides = base.sides.is_none() && !base.is_empty();
+        let mut frame = base.resolved(reverse);
+        if implicit_sides && let Some(side) = preview_side {
+            frame.sides = Some(side.into());
+        }
+        if self.config.oriented_padding
+            && let Some(side) = preview_side
+        {
+            let padding = &mut frame.padding.0;
+            match side {
+                Side::Left | Side::Right => {
+                    padding.top = 0;
+                    padding.bottom = 0;
+                    if side == Side::Left {
+                        std::mem::swap(&mut padding.left, &mut padding.right);
+                    }
+                }
+                Side::Top | Side::Bottom => {
+                    padding.left = 0;
+                    padding.right = 0;
+                    if side == Side::Bottom {
+                        std::mem::swap(&mut padding.top, &mut padding.bottom);
+                    }
+                }
+            }
+        }
+        frame
+    }
+
+    pub fn update_dimensions(&mut self, area: Rect, reverse: bool, preview_side: Option<Side>) {
+        let new = self.frame(reverse, preview_side).inner_of(area);
         if self.width != new.width || self.height != new.height {
             _info!("results area": area);
             if self.width != new.width {
@@ -174,9 +205,6 @@ impl ResultsUI {
     }
 
     // ------ config -------
-    pub fn reverse(&self) -> bool {
-        self.config.reverse == Some(true)
-    }
     pub fn is_wrap(&self) -> bool {
         self.config.wrap
     }
@@ -442,18 +470,18 @@ mod tests {
         let selector = Selector::new();
         let mut m = matcher();
 
-        results.update_dimensions(Rect::new(0, 0, 40, 4));
+        results.update_dimensions(Rect::new(0, 0, 40, 4), false, None);
         // First pass gathers preferred widths; second builds the table.
-        results.update_table(&mut worker, &selector, &mut m);
-        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m, false);
         assert_eq!(results.row_data.len(), 4);
         assert_eq!(results.row_cache[0].len(), 4);
 
-        results.update_dimensions(Rect::new(0, 0, 40, 8));
+        results.update_dimensions(Rect::new(0, 0, 40, 8), false, None);
         assert!(results.changed[0]);
         assert_eq!(results.row_cache[0].len(), 4);
 
-        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m, false);
         assert_eq!(results.row_data.len(), 8);
     }
 
@@ -484,9 +512,9 @@ mod tests {
         let selector = Selector::new();
         let mut m = matcher();
 
-        results.update_dimensions(Rect::new(0, 0, 40, 4));
-        results.update_table(&mut worker, &selector, &mut m);
-        results.update_table(&mut worker, &selector, &mut m);
+        results.update_dimensions(Rect::new(0, 0, 40, 4), false, None);
+        results.update_table(&mut worker, &selector, &mut m, false);
+        results.update_table(&mut worker, &selector, &mut m, false);
         assert_eq!(results.row_cache[0].len(), 4);
 
         let target_id = results.row_cache[0][1].0;
@@ -500,7 +528,7 @@ mod tests {
 
         results.invalidate_rows([target_id]);
         assert!(results.changed[0]);
-        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m, false);
 
         let after = calls.lock().unwrap().clone();
         for (id, _, _) in &results.row_cache[0] {
@@ -517,7 +545,7 @@ mod tests {
         let before_noop = after;
         results.invalidate_rows([9999]);
         assert!(!results.changed[0]);
-        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m, false);
         assert_eq!(*calls.lock().unwrap(), before_noop);
     }
 }

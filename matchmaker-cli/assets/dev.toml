@@ -8,6 +8,7 @@ scroll = "Expansive" # Expansive | Aggressive | Lazy | Compact
 [ui]
 # tick_rate = 60
 # mouse_events = true
+# reverse = false # set this to prevent flipping when using -F
 
 [query]
 prompt_style.fg = "Gray"
@@ -20,7 +21,6 @@ reset_cursor_on_query_change = true
 delay_clear_ms = 250
 # wrap = true
 # uniformly_truncate_columns = false
-# reverse = false # set this to prevent flipping when using -F
 max_height = 16
 
 [status]

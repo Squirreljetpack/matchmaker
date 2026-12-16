@@ -265,7 +265,7 @@ mm \
   results.autoscroll.context=0 \
   ui.frame.type=Plain \
   tui.percentage=45 \
-  results.reverse=true \
+  ui.reverse=true \
   exit.abort_empty=true
 
 # Notes:
@@ -276,7 +276,7 @@ mm \
 
 ```
 mm t=0 ui.b.type=Plain tui.p=45 \
-r.r= r.w=false r.a.e= r.a.c=0 r.multi=false
+ui.r= r.w=false r.a.e= r.a.c=0 r.multi=false
 ```
 
 Matchmaker aims to achieve feature-parity with fzf (though not necessarily by the same means). If there's any specific feature that you'd like to see, open an issue!

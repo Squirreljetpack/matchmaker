@@ -726,7 +726,7 @@ mod tests {
             ..Default::default()
         };
         let mut results = ResultsUI::new(config);
-        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 60, 10));
+        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 60, 10), false, None);
         results.config.hidden_columns = crate::collections::HiddenColumns::new_with_size(3);
         results.column_name_widths = vec![4, 5, 11];
         results.row_cache[0] = vec![(0, vec![], vec![6, 1, 20])];
@@ -739,7 +739,7 @@ mod tests {
 
         // Simulate toggling preview off: width increases, clearing width_limits and widths_buffer.
         results.row_cache[0] = vec![(0, vec![], vec![6, 1, 20])];
-        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 120, 10));
+        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 120, 10), false, None);
         results.update_width_limits();
         assert_eq!(results.width_limits, vec![30, 30, 30]);
     }
@@ -753,7 +753,7 @@ mod tests {
         };
         let mut results = ResultsUI::new(config);
         // available_width = 60 - 2 (multi_prefix) - 2 (column_spacing) = 56 < 3 * 30
-        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 60, 10));
+        results.update_dimensions(ratatui::layout::Rect::new(0, 0, 60, 10), false, None);
         results.config.hidden_columns = crate::collections::HiddenColumns::new_with_size(3);
         results.column_name_widths = vec![4, 5, 11];
         results.preferred_widths = vec![6, 5, 40];

@@ -71,24 +71,24 @@ impl UI {
     ) -> (Self, PickerUI<T, D>, DisplayUI, Option<PreviewUI>) {
         assert!(!worker.columns.is_empty());
 
-        if config.results.reverse.is_none() {
-            config.results.reverse = (
+        if config.ui.reverse.is_none() {
+            config.ui.reverse = (
                 tui.is_fullscreen() && tui.area.y < tui.area.height / 2
                 // reverse if fullscreen + cursor is in lower half of the screen
             )
             .into()
         }
+        let reverse = config.ui.reverse == Some(true);
 
+        let outer_frame = config.ui.outer_frame.resolved(reverse);
         let ui_area = [
-            tui.area.width.saturating_sub(config.ui.outer_frame.width()),
-            tui.area
-                .height
-                .saturating_sub(config.ui.outer_frame.height()),
+            tui.area.width.saturating_sub(outer_frame.width()),
+            tui.area.height.saturating_sub(outer_frame.height()),
         ];
 
         let area = Rect {
-            x: tui.area.x + config.ui.outer_frame.left(),
-            y: tui.area.y + config.ui.outer_frame.top(),
+            x: tui.area.x + outer_frame.left(),
+            y: tui.area.y + outer_frame.top(),
             width: ui_area[0],
             height: ui_area[1],
         };
@@ -121,7 +121,7 @@ impl UI {
         };
 
         let mut footer = DisplayUI::new(config.footer);
-        footer.set_reverse(!picker.reverse());
+        footer.set_reverse(!reverse);
 
         (ui, picker, footer, preview)
     }
@@ -159,20 +159,24 @@ impl UI {
         (ui, picker)
     }
 
+    pub fn reverse(&self) -> bool {
+        self.config.reverse == Some(true)
+    }
+
     pub fn update_dimensions(&mut self, area: Rect) {
         self.area = self.outer_frame().inner_of(area);
     }
 
-    pub fn make_ui(&self) -> ratatui::widgets::Block<'_> {
-        self.config.outer_frame.as_block()
+    pub fn make_ui(&self) -> ratatui::widgets::Block<'static> {
+        self.outer_frame().as_static_block()
     }
 
-    pub fn outer_frame(&self) -> &FrameSetting {
-        &self.config.outer_frame
+    pub fn outer_frame(&self) -> FrameSetting {
+        self.config.outer_frame.resolved(self.reverse())
     }
 
-    pub fn frame(&self) -> &FrameSetting {
-        &self.config.frame
+    pub fn frame(&self) -> FrameSetting {
+        self.config.frame.resolved(self.reverse())
     }
 
     pub fn picker_area(&self) -> Rect {
@@ -188,7 +192,7 @@ impl UI {
     }
 
     pub fn full_area(&self) -> Rect {
-        let outer_frame = &self.config.outer_frame;
+        let outer_frame = self.outer_frame();
         Rect {
             x: self.area.x - outer_frame.left(),
             y: self.area.y - outer_frame.top(),
@@ -226,8 +230,7 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
         let mut results = ResultsUI::new(results_config);
         results.init(&mut worker);
 
-        let mut header = DisplayUI::new(header_config);
-        header.set_reverse(results.reverse());
+        let header = DisplayUI::new(header_config);
 
         Self {
             results,
@@ -246,9 +249,9 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
     }
 
     /// Update the rendered table from the worker and current selections.
-    pub fn update_table(&mut self, matcher: &mut nucleo::Matcher) {
+    pub fn update_table(&mut self, matcher: &mut nucleo::Matcher, reverse: bool) {
         self.results
-            .update_table(&mut self.worker, &self.selector, matcher);
+            .update_table(&mut self.worker, &self.selector, matcher, reverse);
     }
 
     /// Clear the selections and flag the results for redraw (selection
@@ -294,7 +297,7 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
         _trace!(self.filtering);
     }
 
-    pub fn layout(&self, area: Rect) -> [Rect; 4] {
+    pub fn layout(&self, area: Rect, reverse: bool) -> [Rect; 4] {
         let PickerUI {
             query,
             header,
@@ -317,7 +320,7 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
             Constraint::Fill(1), // results
         ];
 
-        if self.reverse() {
+        if reverse {
             constraints.reverse();
         }
 
@@ -326,13 +329,7 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
             .constraints(constraints)
             .split(area);
 
-        std::array::from_fn(|i| {
-            chunks[if self.reverse() {
-                chunks.len() - i - 1
-            } else {
-                i
-            }]
-        })
+        std::array::from_fn(|i| chunks[if reverse { chunks.len() - i - 1 } else { i }])
     }
 }
 
@@ -344,11 +341,6 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
 
         let active_column = self.active_column_index();
         self.results.update_active_column(active_column);
-    }
-
-    // creation from UI ensures Some
-    pub fn reverse(&self) -> bool {
-        self.results.reverse()
     }
 }
 
@@ -407,7 +399,7 @@ mod tests {
 
     #[test]
     fn picker_layout_stacks_sections() {
-        let (_ui, picker) = test_ui(RenderConfig::default());
+        let (ui, picker) = test_ui(RenderConfig::default());
 
         let area = Rect {
             x: 0,
@@ -415,7 +407,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [input, status, header, results] = picker.layout(area);
+        let [input, status, header, results] = picker.layout(area, ui.reverse());
 
         assert_eq!(
             input,
@@ -458,8 +450,8 @@ mod tests {
     #[test]
     fn picker_layout_reversed() {
         let mut config = RenderConfig::default();
-        config.results.reverse = Some(true);
-        let (_ui, picker) = test_ui(config);
+        config.ui.reverse = Some(true);
+        let (ui, picker) = test_ui(config);
 
         let area = Rect {
             x: 0,
@@ -467,7 +459,7 @@ mod tests {
             width: 80,
             height: 24,
         };
-        let [input, status, header, results] = picker.layout(area);
+        let [input, status, header, results] = picker.layout(area, ui.reverse());
 
         // reversed: results at the top, input at the bottom
         assert_eq!(

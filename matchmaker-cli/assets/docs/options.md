@@ -14,7 +14,7 @@ Overrides follow the pattern `path=value` or `path value`.
   - `header` -> `h`, `footer` -> `f`, `binds` -> `b`, `start` -> `s`
 - **Field Shortcuts**: Common nested fields have short aliases:
   - `header.header_lines` -> `h.h`
-  - `results.reverse` -> `r.r`
+  - `ui.reverse` -> `ui.r`
   - `results.wrap` -> `r.w`
   - `preview.layout` -> `p.l`
   - `preview.initial` -> `p.i`
@@ -204,6 +204,7 @@ exact_match_bonus = 16
 
 #### Global UI (`ui.`)
 
+- `r`, `reverse`: (bool or null) Flip the vertical layout direction; null leaves auto-detection. When true, borders and vertical padding mirror across `TOP`/`BOTTOM` unless the frame sets `no_reverse = true`.
 - `tick_rate`: (number) Refresh rate of the UI (default 60).
 - `mouse_events`: (bool) Toggle mouse events (default true).
 - `mouse_scroll_debounce_ms`: (number) Debounce mouse scroll events in milliseconds. Set to 0 to disable debouncing.
@@ -239,7 +240,6 @@ exact_match_bonus = 16
 - `row_connection`: `Disjoint`, `Capped`, or `Full`. Controls how current item styles apply across the row.
 - `scroll_wrap`, `cycle`, `c`: (bool) Wrap selection when reaching the end of the list.
 - `scroll_padding`, `sp`: (number) Number of items to keep visible above/below the selection.
-- `r`, `reverse`: (bool or null) Whether to reverse the list order; null leaves the default behavior.
 - `w`, `wrap`: (bool) Enable line wrapping for result items.
 - `width_overrides`: ([number]) Initial column width overrides.
 - `min_width`: (number) Minimum column width.
@@ -262,6 +262,7 @@ exact_match_bonus = 16
   - `end`, `e`: (bool) Whether to autoscroll to the end of the line.
   - `always`: (bool) Enable autoscroll even when wrapping is enabled.
 - `rct`, `resize_col_thresholds`: ([number, number]) Pixel deltas required before a column's preferred width is recomputed.
+- `oriented_padding`: (bool) Orient the results frame padding for the active preview layout: zero the perpendicular axis while a preview is visible, and mirror the remaining axis when the preview sits on the left or bottom edge (default false).
 - `frame`, `f`: [Frame Settings](#frame-settings).
 
 #### Status Line (`status.`)
@@ -397,8 +398,9 @@ Several UI components have a `style` block (or similar, like `prompt_style`):
 Most UI components have a `frame` block. It draws an optional border and applies padding to the component's inner area.
 
 - `border_type` (alias `type`): Border glyphs, e.g. `Plain`, `Rounded`, `Double`, `Thick`. See <https://docs.rs/ratatui/latest/ratatui/widgets/enum.BorderType.html>.
-- `sides`: Which sides to draw (`TOP | BOTTOM | LEFT | RIGHT`, or `ALL`). An empty string (`sides = ""`) draws none. When omitted, all sides are drawn if `border_type` or a border color/modifier is set; otherwise none.
+- `sides`: Which sides to draw (`TOP | BOTTOM | LEFT | RIGHT`, or `ALL`). An empty string (`sides = ""`) draws none. When omitted, all sides are drawn if `border_type` or a border color/modifier is set; otherwise none. A preview pane, and the results frame while a preview is visible, narrow omitted sides to the edge shared with the other pane.
 - `padding`: Space inside the frame. Accepts a number (all sides), `[horizontal, vertical]`, `[top, right, bottom, left]`, or an object such as `{ top = 1, left = 2 }` (omitted sides default to 0).
+- `no_reverse`: (bool) Keep explicit `TOP`/`BOTTOM` sides and vertical padding unmirrored when `ui.reverse` is active (default false).
 - `title`: Optional text to display on the top border.
 - `title_style`: [Style Settings](#style-settings) applied to the title.
 - `style`: [Style Settings](#style-settings) applied to the framed container area.

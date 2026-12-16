@@ -42,8 +42,9 @@ Inspect and control the services in your user's `launchctl` domain.
 `launchctl print` on the resolved target; the secondary one shows the target,
 plist path, and program path.
 
-`<enter>` prints the selected service's PID and exits, so a PID can be picked
-from a script. `@open` edits the plist with `$EDITOR`; `@load`, `@unload`,
+When stdout is a terminal, `<enter>` copies the selected service's PID and
+exits; when piped, it prints the PID, so one can be picked from a script.
+`@open` edits the plist with `$EDITOR`; `@load`, `@unload`,
 `@restart`, `@kill`, and `@pause` call the corresponding `launchctl` operations,
 each after confirmation. `@copy` copies the plist path and `@copy (all)` the
 resolved target.

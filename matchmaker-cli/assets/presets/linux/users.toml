@@ -33,3 +33,8 @@ fi
 frame = { title = "Account" }
 percentage = 50
 min = 35
+
+[binds]
+# "0,1^^@accept" = ["Copy(printf '%s\n' {+0})", "Quit"]
+"0,1^^@accept" = ["#login (sudo)", "Become(sudo -i -u {0})"]
+"shift-enter" = ["#login", "Become(su - {0})"]

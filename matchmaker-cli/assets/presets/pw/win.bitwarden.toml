@@ -40,9 +40,9 @@ Write-Output ''
 Write-Output 'Fields:'
 if ($item.fields) {
     foreach ($field in $item.fields) {
-        $name = if ($field.name) { $field.name } else { '?' }
+        $fieldName = if ($field.name) { $field.name } else { '?' }
         $value = if ($field.type -eq 'hidden') { '********' } else { $field.value }
-        Write-Output "  ${name}: $value"
+        Write-Output "  ${fieldName}: $value"
     }
 } else {
     Write-Output '  -'
@@ -119,8 +119,8 @@ Write-Output "User:     $($item.data.username)"
 Write-Output "Password: $(if ($item.data.password) { $item.data.password } else { '-' })"
 Write-Output "TOTP:     $(if ($item.data.totp) { $item.data.totp } else { '-' })"
 foreach ($field in $item.fields) {
-    $name = if ($field.name) { $field.name } else { '?' }
-    Write-Output "${name}: $($field.value)"
+    $fieldName = if ($field.name) { $field.name } else { '?' }
+    Write-Output "${fieldName}: $($field.value)"
 }
 if ($item.notes) {
     Write-Output '───'

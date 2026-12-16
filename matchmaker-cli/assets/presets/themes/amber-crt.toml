@@ -69,6 +69,7 @@ style.bg = "#1A1200"
 
 [ui.frame]
 sides = ""
+padding = 1
 style.bg = "#1A1200"
 
 [query.frame]

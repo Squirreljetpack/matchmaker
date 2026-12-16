@@ -55,9 +55,8 @@ frame = { title = "Group status" }
 [binds]
 "ctrl-p" = "@toggle"
 "ctrl-k" = "@stop"
-# ctrl-d / Delete / F4 reach @rm from the default config
-
-"@accept" = ["#tasks", "BecomeSilent(mm -o pueue/tasks -- {+name})"]
+"@accept" = ["#tasks", "Execute(mm -o pueue/tasks -- {+name})"]
+"@return" = ["#select task", "Execute(mm -o pueue/tasks -- {+name})"]
 "@next" = ["#tasks", "BecomeSilent(mm -o pueue/tasks)"]
 "@prev" = ["#tasks", "BecomeSilent(mm -o pueue/tasks)"]
 "@show" = 'ShowPreview("$(dirname -- "$MM_OVERRIDE")"/pueue.py summary)'

@@ -66,6 +66,8 @@ Write-Output {etymology}
 '''
 
 [binds]
+"0,1^^@accept" = ["#read definition", "ShowPreview"]
+
 # one command, so the prompt never depends on the tab index
 "Reloaded" = "SetPrompt(en> )"
 "Start" = '''Transform(#!lua

@@ -30,8 +30,9 @@ lists listening and connected sockets, and the previews show the process tree,
 live resource usage (`top -b -p`), and the selected process's open files and
 sockets (`lsof -p`).
 
-`<enter>` prints the selected PIDs, one per line, so the picker also works when
-piped, and `@return` prints the active column of the selection.
+When stdout is a terminal, `<enter>` copies the selected PIDs and closes the
+picker; when piped, it prints them one per line, so the picker also works in a
+pipeline. `@return` prints the active column of the selection.
 
 The kill binds signal the selection, its group leader, or its whole process
 group (`ctrl` for `SIGTERM`, `alt` for `SIGKILL`). A single row is signalled

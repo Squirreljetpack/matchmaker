@@ -82,6 +82,11 @@ max = 0
 [binds]
 # --- Navigation ---
 "@accept" = "Become(printf '%s\n' {pid})"
+"0,1^^@accept" = [
+    "#copy pid",
+    '''Copy(printf '%s' {pid})''',
+    "Quit(0)",
+]
 "@return" = "Accept"
 
 "@open" = '''ExecuteOrConfirm(

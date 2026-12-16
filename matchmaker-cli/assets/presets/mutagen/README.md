@@ -10,13 +10,16 @@ to see which session is paused, conflicted, or stuck.
 mm -o mutagen
 ```
 
-Requirements: `mutagen`, `python3` for the conflict resolver, and `ssh`/`scp`
-when a session has a remote endpoint. The diff viewer uses `git diff`.
+Requirements: `mutagen`, Python 3 (`python3` on Unix, `python` on Windows) for
+the conflict resolver, and `ssh`/`scp` when a session has a remote endpoint. The
+diff viewer uses `git diff`.
 
 Rows come from `mutagen sync list`; each row is one session, named by its
-configured name or identifier. Accepting a row prints the session name. The
-preview tabs show the short status, a live `mutagen sync monitor`, and the
-detailed configuration from `mutagen sync list -l`.
+configured name or identifier. When stdout is a terminal, `<enter>` pages the
+session's detailed configuration; in a pipeline, accepting a row prints the
+session name. The preview tabs show the short status, a live
+`mutagen sync monitor`, and the detailed configuration from
+`mutagen sync list -l`.
 
 `@flush` forces a synchronization cycle, `@pause` and `@resume` control the
 session, and `@reset` clears the merge state and rescans. `@rm` terminates the

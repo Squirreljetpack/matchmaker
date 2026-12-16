@@ -51,6 +51,8 @@ echo {etymology}
 '''
 
 [binds]
+"0,1^^@accept" = ["#read definition", "ShowPreview"]
+
 "Reloaded" = '''Transform(
     HEADERS=(
       'en> '

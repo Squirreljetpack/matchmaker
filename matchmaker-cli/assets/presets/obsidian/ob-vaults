@@ -1,107 +1,133 @@
 #!/bin/sh
+set -eu
 
-# === EDIT ME ===
-populate_cache() {
-  {
-    echo "$HOME/gh/FRONTEND/ASTRO/pblog/src/content/"
-    ls -d "$OBSIDIAN_HOME"/*/ 2>/dev/null
-  } |
-  while IFS= read -r line || [[ -n $line ]]; do
-    printf '%s\n' "${line%%/}"
-  done >"$CACHE"
+find_obsidian_json() {
+  if [ -n "${OBSIDIAN_CONFIG:-}" ] && [ -f "$OBSIDIAN_CONFIG" ]; then
+    printf '%s\n' "$OBSIDIAN_CONFIG"
+    return 0
+  fi
+
+  case "$(uname -s)" in
+    Darwin)
+      p="$HOME/Library/Application Support/obsidian/obsidian.json"
+      if [ -f "$p" ]; then
+        printf '%s\n' "$p"
+        return 0
+      fi
+      ;;
+    *)
+      for p in \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/obsidian/obsidian.json" \
+        "$HOME/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"
+      do
+        if [ -f "$p" ]; then
+          printf '%s\n' "$p"
+          return 0
+        fi
+      done
+      ;;
+  esac
+  return 1
 }
 
-# === FUNCTIONS ===
-emit_columns() {
-  while IFS= read -r line; do
-    vault="$(basename -- "$line")"
-    [[ -d $line ]] && printf '%s\t%s\n' "$vault" "$line"
-  done <"$CACHE"
+list_vaults() {
+  {
+    if json=$(find_obsidian_json); then
+      awk '
+        {
+          s = $0
+          while (match(s, /"path":"([^"\\]|\\.)*"/)) {
+            val = substr(s, RSTART + 8, RLENGTH - 9)
+            gsub(/\\"/, "\"", val)
+            gsub(/\\\\/, "\\", val)
+            print val
+            s = substr(s, RSTART + RLENGTH)
+          }
+        }
+      ' "$json"
+    fi
+    if [ -n "${OBSIDIAN_HOME:-}" ] && [ -d "$OBSIDIAN_HOME" ]; then
+      for d in "$OBSIDIAN_HOME"/*/; do
+        if [ -d "$d" ]; then
+          printf '%s\n' "${d%/}"
+        fi
+      done
+    fi
+  } | awk '!seen[$0]++' | while IFS= read -r dir; do
+    if [ -d "$dir" ]; then
+      printf '%s\n' "${dir%/}"
+    fi
+  done
+}
+
+find_vault_for_path() {
+  target=$(realpath "$1" 2>/dev/null || printf '%s' "$1")
+  list_vaults | while IFS= read -r line; do
+    real=$(realpath "$line" 2>/dev/null || printf '%s' "$line")
+    case "$target" in
+      "$real" | "$real"/*)
+        printf '%s\n' "$line"
+        break
+        ;;
+    esac
+  done
 }
 
 usage() {
-  cat << EOF
+  cat <<EOF
 Usage: $(basename -- "$0") [option] [arguments]
-Without any arguments, lists all available vault paths.
+Without any arguments, lists all available Obsidian vault paths.
 
 Options:
   -b <file_path>  Check if a file/dir belongs to any vault. Prints the vault path if found.
-  -g <vault_name> Get the full path of a specific vault by its name.
-  -c              Emit vaults in a two-column format (Name\tPath).
-  -r              Force regenerate the vaults cache file.
+  -g [vault...]   Get the full path of specific vault(s) by name (or all if omitted).
+  -c              Emit vaults in a two-column format (Name\\tPath).
   -h, --help      Display this help message.
 EOF
-  (($#)) && exit $1
+  if [ "$#" -gt 0 ]; then
+    exit "$1"
+  fi
+  exit 0
 }
 
-# === SCRIPT START ===
-CACHE=${OBSIDIAN_VAULTS_FILE:-"$(dirname -- "$0")/.__vaults"}
-
-did_regen=false
-
-# Get vault path / check cache
-[[ -s "$CACHE" ]] || {
-  populate_cache
-  did_regen=true
-}
-
-case "$1" in
+case "${1:-}" in
   '')
-    # List available
-    while IFS= read -r line; do
-      [[ -d $line ]] && printf '%s\n' "$line"
-    done <"$CACHE"
+    list_vaults
     ;;
   -c)
-    emit_columns
-    ;;
-  -r)
-    [[ "$did_regen" = false ]] && populate_cache
+    list_vaults | while IFS= read -r line; do
+      printf '%s\t%s\n' "$(basename -- "$line")" "$line"
+    done
     ;;
   -b)
     shift 1
-    [[ -n "$1" ]] || usage 1
-
-
-    # Check vault belonging
-    target="$(realpath "$1" 2>/dev/null)"
-    found=false
-    while IFS= read -r line; do
-      [[ -d "$line" ]] || continue
-
-      if [[ "$target" == "$(realpath "$line")/"* ]]; then
-        printf '%s\n' "$line"
-        exit 0
-      fi
-    done <"$CACHE"
-
+    if [ "$#" -eq 0 ] || [ -z "$1" ]; then
+      usage 1
+    fi
+    match=$(find_vault_for_path "$1")
+    if [ -n "$match" ]; then
+      printf '%s\n' "$match"
+      exit 0
+    fi
     exit 1
     ;;
   -g)
     shift 1
-    [[ -n "$1" ]] || {
-      # List available
-      while IFS= read -r line; do
-        [[ -d $line ]] && printf '%s\n' "$line"
-      done <"$CACHE"
+    if [ "$#" -eq 0 ]; then
+      list_vaults
       exit 0
-    }
-
-    # Get vault path
-    while IFS= read -r line; do
-      [ -d "$line" ] || continue
+    fi
+    list_vaults | while IFS= read -r line; do
       name=$(basename -- "$line")
-
       for arg in "$@"; do
         if [ "$arg" = "$name" ]; then
           printf '%s\n' "$line"
           break
         fi
       done
-    done <"$CACHE"
-    exit 1
+    done
     ;;
-  -h|--help)
+  -h | --help)
     usage 0
     ;;
   *)

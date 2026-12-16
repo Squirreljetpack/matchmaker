@@ -21,3 +21,6 @@ shell = ["powershell", "-NoProfile", "-Command"]
 
 [[preview.layout]]
 command = "Get-Help '{1}' -Full"
+
+[binds]
+"0,1^^@accept" = ["#read page", "ShowPreview"]

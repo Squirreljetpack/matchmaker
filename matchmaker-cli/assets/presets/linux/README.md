@@ -15,7 +15,7 @@ Requirements: `bash`, `find`, `grep`, `sed`, and `sort`; the `prefpanes.sh` and
 `icons.sh` helpers sit next to the presets.
 
 - `users`: `getent`, `id`, and `last`; `lastlog` is used when installed.
-- `libs`: `ldconfig`, `fd`, and `path-links`.
+- `libs`: `ldconfig`, `fd`, and `fs :t links`.
 
 ## Presets
 

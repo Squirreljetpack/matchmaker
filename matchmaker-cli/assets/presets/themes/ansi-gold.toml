@@ -2,11 +2,15 @@
 
 base = ""
 
-ui.outer_frame.padding.top = 1
-ui.outer_frame.style.bg = "Black"
+
+
+[ui.outer_frame]
+type = "HeavyDoubleDashed"
+fg = "LightYellow"
+# padding.top = 1
+style.bg = "Black"
 
 [ui.frame]
-sides = ""
 padding = [1, 0]
 style.bg = "Black"
 
@@ -48,7 +52,7 @@ style.fg = "LightYellow"
 style.bg = "Black"
 
 [preview.frame]
-border_type = "Plain"
+border_type = "LightDoubleDashed"
 sides = "LEFT"
 fg = "Yellow"
 padding = [1, 0]

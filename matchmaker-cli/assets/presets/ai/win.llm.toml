@@ -1,8 +1,8 @@
 # LLM models browser
 
 [start]
-# `llm models --options` is a text table, so the perl paragraph parser becomes
-# plain Lua over `proc.run`; the preview is a shell payload, hence the pin.
+# `llm models --options` is a text table parsed with plain Lua over `proc.run`;
+# the preview is a shell payload, hence the pin.
 shell = ["powershell", "-NoProfile", "-Command"]
 command = '''#!lua
 local r = proc.run("llm", { "models", "--options" })
@@ -108,4 +108,5 @@ frame = { title = "Model Options" }
 # --- Binds ---
 [binds]
 "@set default" = "ExecuteOrConfirm(llm models default {model})"
+"0,1^^@accept" = ["#set default", "ExecuteAndQuit(llm models default {model})"]
 "Ctrl-s" = "@set default"

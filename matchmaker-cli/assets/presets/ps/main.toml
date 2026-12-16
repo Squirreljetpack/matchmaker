@@ -137,6 +137,11 @@ frame = { title = "Open Ports" }
 "@reload (2)" = []
 
 "@accept" = ["#print pid", "Become(printf '%s\n' {+2})"]
+"0,1^^@accept" = [
+    "#copy pids",
+    '''Copy(printf '%s\n' {+2})''',
+    "Quit(0)",
+]
 "@return" = ["#print active", "Become(printf '%s\n' {+!})"]
 "@copy" = "CopyAsync(printf '%s\n' {+2})"
 "@show" = "RunPreview(echo {9})"

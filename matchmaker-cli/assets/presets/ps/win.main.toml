@@ -119,6 +119,15 @@ return table.concat(actions, "\n")
 "@reload (2)" = []
 
 "@accept" = ["#print pid", "Become(Write-Output {+1})"]
+"0,1^^@accept" = [
+    "#copy pids",
+    '''Copy(#!lua
+local ids = {}
+for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
+return table.concat(ids, " ")
+)''',
+    "Quit(0)",
+]
 "@return" = ["#print active", "Become(Write-Output {+!})"]
 "@copy" = '''CopyAsync(#!lua
 local ids = {}

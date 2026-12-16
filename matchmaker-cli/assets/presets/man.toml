@@ -17,3 +17,6 @@ show = true
 
 [[preview.layout]]
 command = '''entry={1}; man "${entry%%\(*}" | col -bx | PG_LANG=man mm pager'''
+
+[binds]
+"0,1^^@accept" = ["#read page", "ShowPreview"]

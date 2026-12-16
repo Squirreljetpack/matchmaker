@@ -29,7 +29,7 @@ trim_ends = true
 [[preview.layout]]
 command = '''
 entry={0}
-path-links "${entry#*=> }"
+fs :t links "${entry#*=> }"
 '''
 frame = { title = "Links" }
 

@@ -17,9 +17,8 @@ row_connection = "Capped"
 style.bg = "#2D2A2E"
 
 [results.frame]
-border_type = "Double"
 fg = "#727072"
-sides = "ALL"
+sides = ""
 padding = 0
 style.bg = "#2D2A2E"
 
@@ -50,19 +49,18 @@ style.bg = "#2D2A2E"
 row_connection = "Capped"
 
 [preview.frame]
-border_type = "Double"
-fg = "#727072"
-sides = "ALL"
-padding = 0
 title_style.fg = "#FFD866"
 title_style.modifier = "BOLD"
 style.bg = "#2D2A2E"
+sides = ""
+padding = 1
 
 [ui.outer_frame]
 style.bg = "#2D2A2E"
 
 [ui.frame]
 sides = ""
+padding = { left = 2, right = 2, top = 1, bottom = 0 }
 style.bg = "#2D2A2E"
 
 [query.frame]

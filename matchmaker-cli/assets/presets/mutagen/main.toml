@@ -55,6 +55,8 @@ percentage = 100
     'ShowPreview(mutagen sync list -l {name})',
 ]
 
+"0,1^^@accept" = "@show"
+
 "@copy (all)" = [
     "#copy conflicts",
     '''CopyAsync(mutagen sync list {+name} --template '{{range .}}{{range .SessionState.Conflicts}}{{if .Root}}{{.Root}}{{"\n"}}{{end}}{{range .AlphaChanges}}{{if .Path}}{{.Path}}{{"\n"}}{{end}}{{end}}{{range .BetaChanges}}{{if .Path}}{{.Path}}{{"\n"}}{{end}}{{end}}{{end}}{{end}}')''',

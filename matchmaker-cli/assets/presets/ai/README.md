@@ -12,11 +12,10 @@ mm -o ai/llm
 mm -o ai/pi_extensions
 ```
 
-Requirements: `python3`.
+Requirements: Python 3 (`python3` on Unix, `python` on Windows).
 
-- `pi_sessions`: `jq` for the previews, plus `node` for `@show`.
-- `llm`: `llm` and the plugins that provide the models you use; `perl` parses
-  its output.
+- `pi_sessions`: `jq` for the Unix previews, plus `node` for `@show`.
+- `llm`: `llm` and the plugins that provide the models you use.
 - `pi_extensions`: `pi`. Set `MM_EXTENSIONS_FILE` to use a different list, and
   `$EDITOR` to change which editor `@open` launches.
 
@@ -47,8 +46,9 @@ Pick an installed `llm` model.
 `llm models --options` is split into one row per model, with the provider, model
 id, aliases, default options, features, and attachments as columns; the last
 three are comma-separated lists declared by the plugin. The preview runs the
-same command for the selected model. Accepting a row prints the model name, so
-it can be used in a pipeline:
+same command for the selected model. When stdout is a terminal, `<enter>` sets
+the selected model as the default; in a pipeline, accepting a row prints the
+model name:
 
 ```sh
 llm -m "$(mm -o ai/llm)" "Summarize this"

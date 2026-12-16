@@ -1,53 +1,75 @@
 # LLM models browser
 
 [start]
-command = '''
-llm models --options | perl -ne '
-  BEGIN {
-    sub emit {
-      return unless $cur{model};
-      my $opts  = join(",", @{$cur{options} || []});
-      my $feats = join(",", @{$cur{features} || []});
-      my $atts  = join(",", @{$cur{attachments} || []});
-      print "$cur{provider}\t$cur{model}\t$cur{aliases}\t$opts\t$feats\t$atts\n";
-      %cur = ();
+command = '''#!lua
+local r = proc.run("llm", { "models", "--options" })
+if not r.ok then error("llm models --options failed: " .. r.stderr) end
+
+local function trim(s)
+  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local rows, cur, section = {}, nil, ""
+
+local function emit()
+  if not cur or not cur.model then return end
+  rows[#rows + 1] = table.concat({
+    cur.provider,
+    cur.model,
+    cur.aliases,
+    table.concat(cur.options, ","),
+    table.concat(cur.features, ","),
+    table.concat(cur.attachments, ","),
+  }, "\t")
+  cur = nil
+end
+
+for line in r.stdout:gmatch("[^\r\n]+") do
+  -- `Provider: model (aliases: a, b)` at column 0 starts a model
+  local provider, model, aliases = line:match("^(%S[^:]*):%s*(%S+)%s*%(aliases:%s*([^)]*)%)")
+  if not provider then
+    provider, model = line:match("^(%S[^:]*):%s*(%S+)")
+  end
+  if provider then
+    emit()
+    cur = {
+      provider = provider,
+      model = model,
+      aliases = aliases or "",
+      options = {},
+      features = {},
+      attachments = {},
     }
-  }
+    section = ""
+  elseif cur then
+    if line:match("^%s*Options:") then
+      section = "opt"
+    elseif line:match("^%s*Attachment types:") then
+      section = "att"
+    elseif line:match("^%s*Features:") then
+      section = "feat"
+    elseif line:match("^%s*Keys:") then
+      section = "keys"
+    elseif section == "opt" then
+      local name = line:match("^%s*([a-zA-Z0-9_]+):")
+      if name then cur.options[#cur.options + 1] = name end
+    elseif section == "att" then
+      for entry in trim(line):gmatch("([^,]+)") do
+        entry = trim(entry)
+        if entry ~= "" then cur.attachments[#cur.attachments + 1] = entry end
+      end
+    elseif section == "feat" then
+      local feature = line:match("^%s*%-%s*(.+)")
+      if feature then
+        feature = trim(feature)
+        if feature ~= "" then cur.features[#cur.features + 1] = feature end
+      end
+    end
+  end
+end
+emit()
 
-  if (/^(\S[^:\n]*):\s*(\S+)(?:\s*\(aliases:\s*([^)]*)\))?/) {
-    emit();
-    $cur{provider} = $1;
-    $cur{model}    = $2;
-    $cur{aliases}  = $3 // "";
-    $state = "";
-    next;
-  }
-
-  next unless $cur{model};
-
-  if (/^\s*Options:/i) { $state = "opt"; next; }
-  if (/^\s*Attachment types:/i) { $state = "att"; next; }
-  if (/^\s*Features:/i) { $state = "feat"; next; }
-  if (/^\s*Keys:/i) { $state = "keys"; next; }
-
-  if ($state eq "opt") {
-    if (/^\s*([a-zA-Z0-9_]+):/) { push @{$cur{options}}, $1; }
-  } elsif ($state eq "att") {
-    s/^\s+|\s+$//g;
-    for my $type (split /\s*,\s*/, $_) {
-      push @{$cur{attachments}}, $type if length $type;
-    }
-  } elsif ($state eq "feat") {
-    if (/^\s*-\s*(.+)/) {
-      my $f = $1;
-      $f =~ s/^\s+|\s+$//g;
-      push @{$cur{features}}, $f if length $f;
-    }
-  }
-
-  END { emit(); }
-'
-'''
+for _, row in ipairs(rows) do inject(row) end'''
 
 output = "{-model}"
 
@@ -80,4 +102,5 @@ frame = { title = "Model Options" }
 # --- Binds ---
 [binds]
 "@set default" = "ExecuteOrConfirm(llm models default {model})"
+"0,1^^@accept" = ["#set default", "ExecuteAndQuit(llm models default {model})"]
 "Ctrl-s" = "@set default"

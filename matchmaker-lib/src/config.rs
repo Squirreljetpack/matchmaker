@@ -488,7 +488,7 @@ impl Default for ResultsConfig {
             delay_clear_ms: 250,
 
             width_overrides: vec![],
-            resize_col_thresholds: [4, 4],
+            resize_col_thresholds: [0, 0],
             uniformly_truncate_columns: true,
             hidden_columns: HiddenColumns::default(),
         }

@@ -376,7 +376,8 @@ impl ResultsUI {
             let max_w_sum: u16 = self.max_widths.iter().sum();
             let current_w: u16 = self.width_limits().iter().sum();
             // i.e. if we have two short columns and suddenly jump to bottom where their texts are long
-            let overflow = max_w_sum > self.available_width() && current_w < self.available_width();
+            let overflow =
+                max_w_sum > self.available_width() && current_w <= self.available_width();
             let new_col = self
                 .max_widths
                 .iter()

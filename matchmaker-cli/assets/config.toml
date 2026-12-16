@@ -22,6 +22,7 @@ delay_clear_ms = 250
 # wrap = true
 # uniformly_truncate_columns = false
 max_height = 16
+resize_col_thresholds = [4, 4]
 
 [status]
 template = '\m/\t'

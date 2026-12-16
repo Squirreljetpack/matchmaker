@@ -332,9 +332,10 @@ For more information, check out the [examples](./matchmaker-lib/examples/) and [
 
 The same engine was used to build several other applications:
 
-- [f:st](https://github.com/Squirreljetpack/fist): a file manager that sacrifices nothing, least of all simplicity.
-- [im](https://github.com/Squirreljetpack/im): a local-first, sync-capable notes manager for automatic journaling, habit and task tracking.
-- [mmcc](https://github.com/Squirreljetpack/mmcc): a local-first, sync-capable clipboard with categories and optional semantic search.
+- [f:st](https://github.com/Squirreljetpack/fist): file manager with wide capabilities and focused UI
+- [im](https://github.com/Squirreljetpack/im): notes for automatic journaling, habit and task tracking.
+- [mmcc](https://github.com/Squirreljetpack/mmcc): sync-capable clipboard with categories and optional semantic search.
+- [cyst](https://github.com/Squirreljetpack/cyst): full systemctl as a tui.
 - [commandspace](https://github.com/Squirreljetpack/commandspace): a cross-platform application launcher that is as powerful and efficient as the terminal (because it secretly is one), with considerations towards user friendliness.
 
 # Credits + See also

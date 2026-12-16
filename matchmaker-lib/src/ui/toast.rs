@@ -189,6 +189,14 @@ impl ToastUI {
         }
     }
 
+    pub fn wrap(&mut self, wrap: bool) {
+        self.config.wrap = wrap;
+    }
+
+    pub fn is_wrap(&self) -> bool {
+        self.config.wrap
+    }
+
     fn frame(&self, reverse: bool) -> FrameSetting {
         self.config.frame.resolved(reverse)
     }
@@ -280,17 +288,25 @@ impl ToastUI {
         if width == 0 {
             return 0;
         }
-        self.paragraph(entries).line_count(width)
+        if self.config.wrap {
+            self.paragraph(entries).line_count(width)
+        } else {
+            entries.len()
+        }
     }
 
     fn paragraph(&self, entries: &[ToastEntry]) -> Paragraph<'static> {
-        Paragraph::new(
+        let p = Paragraph::new(
             entries
                 .iter()
                 .map(|e| Self::entry_line(e, self.config.match_separator_style))
                 .collect::<Vec<_>>(),
-        )
-        .wrap(Wrap { trim: false })
+        );
+        if self.config.wrap {
+            p.wrap(Wrap { trim: false })
+        } else {
+            p
+        }
     }
 
     fn entry_line(entry: &ToastEntry, match_separator_style: bool) -> Line<'static> {

@@ -285,6 +285,7 @@ The toast log is drawn at the outer edge of the UI (below the footer in the defa
 
 - `frame`, `f`: [Frame Settings](#frame-settings) (default: top border only).
 - `max_height`: (number) Maximum number of message rows shown; the frame adds its own rows (default 5).
+- `wrap`: (bool) Wrap long toast lines across rows (default true).
 
 #### Preview Panel (`preview.`, `p`)
 

@@ -596,6 +596,9 @@ pub struct ToastConfig {
     /// Render the `: ` separator between prefix and message in the style of
     /// the end of the prefix span.
     pub match_separator_style: bool,
+
+    /// Wrap long toast lines across rows instead of clipping (default: true).
+    pub wrap: bool,
 }
 
 impl Default for ToastConfig {
@@ -607,6 +610,7 @@ impl Default for ToastConfig {
             },
             max_height: 5,
             match_separator_style: true,
+            wrap: true,
         }
     }
 }

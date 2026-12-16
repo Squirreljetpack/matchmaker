@@ -197,6 +197,14 @@ impl ToastUI {
         self.config.wrap
     }
 
+    pub fn inner_of(&self, area: Rect, reverse: bool) -> Rect {
+        self.frame(reverse).inner_of(area)
+    }
+
+    pub fn inner_area(&self, reverse: bool) -> Rect {
+        self.inner_of(self.area, reverse)
+    }
+
     fn frame(&self, reverse: bool) -> FrameSetting {
         self.config.frame.resolved(reverse)
     }

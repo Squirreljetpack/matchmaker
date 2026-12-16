@@ -9,7 +9,7 @@ use crate::action::{Action, ActionExt};
 use crate::config::Side;
 use crate::event::{BindSender, EventSender};
 use crate::message::{BindDirective, Event};
-use crate::ui::{DisplayUI, OverlayUI, PickerUI, PreviewUI, QueryUI, ResultsUI, UI};
+use crate::ui::{DisplayUI, OverlayUI, PickerUI, PreviewUI, QueryUI, ResultsUI, ToastUI, UI};
 
 use super::{Layout, MMState, State};
 
@@ -46,7 +46,8 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
         MouseEventKind::Down(button) => {
             let reverse = ui.reverse();
             emit_click(
-                pos, button, layout, state, picker_ui, footer_ui, preview_ui, reverse, bind_tx,
+                pos, button, layout, state, picker_ui, footer_ui, &ui.toast, preview_ui, reverse,
+                bind_tx,
             );
         }
         MouseEventKind::ScrollDown
@@ -127,17 +128,14 @@ fn handle_mouse_scroll<T: SSS, D: 'static>(
         MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
             if layout.toast.contains(pos) {
                 let reverse = state.ui.reverse();
-                state
-                    .ui
-                    .toast
-                    .scroll(
-                        if matches!(kind, MouseEventKind::ScrollDown) {
-                            1
-                        } else {
-                            -1
-                        },
-                        reverse,
-                    );
+                state.ui.toast.scroll(
+                    if matches!(kind, MouseEventKind::ScrollDown) {
+                        1
+                    } else {
+                        -1
+                    },
+                    reverse,
+                );
                 state.insert(Event::ToastScrolled);
             } else if layout.preview.contains(pos) {
                 if let Some(p) = state.preview_ui.as_mut() {
@@ -191,7 +189,7 @@ pub enum ClickTarget {
     Status { action: Option<String> },
     Header { action: Option<String> },
     Footer { action: Option<String> },
-    Toast,
+    Toast { pos: Option<Position> },
     Preview,
 }
 
@@ -216,6 +214,7 @@ impl Click {
         state: &mut State,
         picker_ui: &mut PickerUI<T, D>,
         footer_ui: &DisplayUI,
+        toast_ui: &ToastUI,
         preview_ui: &Option<PreviewUI>,
         reverse: bool,
     ) -> Option<Self> {
@@ -285,6 +284,15 @@ impl Click {
             ));
         }
 
+        if layout.toast.contains(pos) {
+            let inner = toast_ui.inner_of(layout.toast, reverse);
+            let rel = inner.contains(pos).then(|| Position {
+                x: pos.x - inner.x,
+                y: pos.y - inner.y,
+            });
+            return Some(Self::new(button, ClickTarget::Toast { pos: rel }));
+        }
+
         if layout.footer.contains(pos) {
             let rel_x = pos.x.saturating_sub(layout.footer.x);
             let rel_y = pos.y.saturating_sub(layout.footer.y);
@@ -295,10 +303,6 @@ impl Click {
                     action: footer_ui.get_interaction(reverse, rel_x, rel_y),
                 },
             ));
-        }
-
-        if layout.toast.contains(pos) {
-            return Some(Self::new(button, ClickTarget::Toast));
         }
 
         if preview_ui.as_ref().is_some_and(|p| p.visible()) && layout.preview.contains(pos) {
@@ -348,7 +352,7 @@ impl Click {
             ClickTarget::Status { action: None }
             | ClickTarget::Header { action: None }
             | ClickTarget::Footer { action: None }
-            | ClickTarget::Toast
+            | ClickTarget::Toast { .. }
             | ClickTarget::Preview => {}
         }
     }
@@ -385,6 +389,7 @@ fn preview_drag_area(side: Side, area: Rect, width: u16) -> Rect {
 
 /// Resolves a click before handlers run, inserts [`Event::Clicked`], and
 /// exposes the click on state for handlers to inspect.
+#[allow(clippy::too_many_arguments)]
 fn emit_click<A: ActionExt, T: SSS, D>(
     pos: Position,
     button: MouseButton,
@@ -392,12 +397,13 @@ fn emit_click<A: ActionExt, T: SSS, D>(
     state: &mut State,
     picker_ui: &mut PickerUI<T, D>,
     footer_ui: &DisplayUI,
+    toast_ui: &ToastUI,
     preview_ui: &Option<PreviewUI>,
     reverse: bool,
     bind_tx: &BindSender<A>,
 ) {
     let Some(click) = Click::resolve(
-        pos, button, layout, state, picker_ui, footer_ui, preview_ui, reverse,
+        pos, button, layout, state, picker_ui, footer_ui, toast_ui, preview_ui, reverse,
     ) else {
         return;
     };
@@ -655,6 +661,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
+            &ui.toast,
             &None,
             false,
             &bind_tx,
@@ -684,6 +691,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
+            &ui.toast,
             &None,
             false,
             &bind_tx,
@@ -699,6 +707,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
+            &ui.toast,
             &None,
             false,
             &bind_tx,
@@ -712,5 +721,78 @@ mod test {
             })
         );
         assert_eq!(picker.query.cursor(), 0);
+    }
+
+    #[test]
+    fn toast_click_reports_inner_relative_coordinates_and_precedes_footer() {
+        let mut cfg = RenderConfig::default();
+        cfg.ui.reverse = Some(true);
+        let (mut ui, mut picker, mut state, mut footer) = setup(cfg);
+        let mut layout = layout_of(
+            &mut ui,
+            &mut picker,
+            &mut state,
+            &mut footer,
+            None,
+            rect(80, 24),
+        );
+        layout.results = Rect::default();
+        layout.input = Rect::default();
+        layout.toast = Rect::new(0, 21, 80, 3);
+        // Overlapping footer rect verifies toast takes precedence.
+        layout.footer = layout.toast;
+        let inner = ui.toast.inner_of(layout.toast, ui.reverse());
+        let (bind_tx, _bind_rx) = mpsc::unbounded_channel::<BindDirective<NullActionExt>>();
+        state.reset();
+
+        emit_click(
+            Position {
+                x: inner.x + 75,
+                y: inner.y,
+            },
+            MouseButton::Left,
+            layout,
+            &mut state,
+            &mut picker,
+            &footer,
+            &ui.toast,
+            &None,
+            ui.reverse(),
+            &bind_tx,
+        );
+        assert_eq!(
+            state.click(),
+            Some(&Click {
+                button: MouseButton::Left,
+                target: ClickTarget::Toast {
+                    pos: Some(Position { x: 75, y: 0 }),
+                },
+            })
+        );
+
+        let border_y = layout.toast.y + layout.toast.height - 1;
+        state.reset();
+        emit_click(
+            Position {
+                x: inner.x + 5,
+                y: border_y,
+            },
+            MouseButton::Left,
+            layout,
+            &mut state,
+            &mut picker,
+            &footer,
+            &ui.toast,
+            &None,
+            ui.reverse(),
+            &bind_tx,
+        );
+        assert_eq!(
+            state.click(),
+            Some(&Click {
+                button: MouseButton::Left,
+                target: ClickTarget::Toast { pos: None },
+            })
+        );
     }
 }

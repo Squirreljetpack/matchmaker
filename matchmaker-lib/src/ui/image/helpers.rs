@@ -45,9 +45,12 @@ pub fn display_size(
 ) -> [u16; 2] {
     let natural = Resize::natural_size(image, font);
     let scale = image_scale(options, natural, area);
+    // Round up so the cell box the worker builds into is never smaller than the
+    // scaled image. A rounded-down axis would make `Resize::Fit` shrink the other
+    // axis to preserve the aspect ratio.
     [
-        (natural.width as f32 * scale).round().max(1.0) as u16,
-        (natural.height as f32 * scale).round().max(1.0) as u16,
+        (natural.width as f32 * scale).ceil().max(1.0) as u16,
+        (natural.height as f32 * scale).ceil().max(1.0) as u16,
     ]
 }
 

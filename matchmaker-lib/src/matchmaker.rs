@@ -252,10 +252,11 @@ impl<T: SSS, S, D: 'static> Matchmaker<T, S, D> {
 
         log::trace!("render loop finished");
 
-        if wait && event_controller_.send(Event::Resume).is_ok() {
-            let _ = event_loop_handle.await;
-            log::debug!("event loop finished");
+        if !(wait && event_controller_.send(Event::Resume).is_ok()) {
+            event_loop_handle.abort();
         }
+        let _ = event_loop_handle.await;
+        log::debug!("event loop finished");
 
         ret
     }

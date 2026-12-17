@@ -29,6 +29,7 @@ presets should probably pin start.shell/previewer.shell
 
 # Bugs
 
+- halfblocks display in zellij for images when paging markdown shows black tofu boxes (resolution: zellij-side bug caused it to advertise capability/filter out capability)
 - crossterm cannot detect modifiers on mouse events but we support binding it
 - [x] git/restore has a weird heading bug [history] -> [stash]y], i think its from ratatui tho i have no idea how it happens
 - zellij session preview, sometimes the header line autowraps when wrap is false tho the command producing it never does. ratatui bug maybe?
@@ -45,4 +46,3 @@ presets should probably pin start.shell/previewer.shell
 - frame_style leaks into border_style (not planned: ratatui's design)
 - chafa has better character renderer, if our protocol is half_blocks, mm image would technically work better by preferring chafa
 - preview show is determined 2 different ways, on show_condition, and after layout wrt to results
-

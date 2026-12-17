@@ -80,6 +80,7 @@ pub struct PagerConfig {
     pub display_directory: Option<Vec<String>>,
     /// How `<MM_IMAGE>` previews are drawn.
     #[cfg(feature = "image")]
+    #[serde(deserialize_with = "cba::serde::transform::camelcase_normalized")]
     pub image_protocol: ImageProtocol,
     /// Markdown styling, applied by the pager's markdown renderer.
     #[cfg(feature = "markdown")]

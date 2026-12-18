@@ -132,11 +132,16 @@ fn convert_style(setting: StyleSetting) -> MdStyle {
 /// attach to a TTY.
 pub fn page_markdown(
     ansi: &str,
-    images: Vec<matchmaker_markdown::RenderedImage>,
+    mut images: Vec<matchmaker_markdown::RenderedImage>,
     base_dir: Option<&Path>,
     protocol: matchmaker::config::ImageProtocol,
     cfg: &crate::config::PagerConfig,
 ) -> bool {
+    // `PG_IMAGE=false` skips image decoding/loading and terminal protocol
+    // detection, leaving the rendered placeholders in the text.
+    if std::env::var("PG_IMAGE").as_deref() == Ok("false") {
+        images.clear();
+    }
     #[cfg(not(feature = "minus"))]
     let _ = (images, base_dir, protocol, cfg);
     if minus_available() {

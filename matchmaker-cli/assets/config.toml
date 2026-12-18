@@ -117,13 +117,22 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 # "alt-right" = "HScroll(1)"
 # "alt-w" = "ToggleWrap",
 # "alt-shift-w" = "TogglePreviewWrap",
+# "ctrl-j" = "Up"
+# "ctrl-k" = "Down"
+"alt-w" = ["ToggleWrap", "ToggleHeaderWrap"]
 
 # "ctrl-shift-right" = "PreviewHScroll(1)" # requires keyboard enhancement
 # "ctrl-shift-left" = "PreviewHScroll(-1)"
 # "ctrl-shift-up" = "PreviewScroll(1)" # zoom or row-based persistent scroll
 # "ctrl-shift-down" = "PreviewScroll(-1)"
-
-"alt-w" = ["ToggleWrap", "ToggleHeaderWrap"]
+# "?" = "SwitchPreview"
+# "alt-/" = "NextPreview"
+# "alt-shift-/" = "PrevPreview"
+# "alt-h" = "Help"
+"alt-shift-=" = "ExpandPreview"
+"alt-+" = "ExpandPreview" # A terminal might only transmit alt-shift-=
+"alt-shift-hyphen" = "ShrinkPreview"
+"alt-j" = "PreviewJump"
 
 # Columns
 "ctrl-." = "NextColumn" # requires keyboard enhancement
@@ -139,19 +148,6 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 
 "alt-=" = "ExpandColumn"
 "alt-hyphen" = "ShrinkColumn"
-
-# Preview
-"ctrl-j" = "PreviewJump"
-
-### (DEFAULTS) ###
-# "?" = "SwitchPreview"
-# "alt-/" = "NextPreview"
-# "alt-shift-/" = "PrevPreview"
-# "alt-h" = "Help"
-
-"alt-shift-=" = "ExpandPreview"
-"alt-+" = "ExpandPreview" # A terminal might only transmit alt-shift-=
-"alt-shift-hyphen" = "ShrinkPreview"
 
 # Reserved
 "F1" = "@help"

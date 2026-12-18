@@ -22,7 +22,7 @@ names = [
 # live screen of the selected pane
 [[preview.layout]]
 side = "top"
-percentage = 55
+percentage = 50
 min = 5
 max = 50
 frame.border_type = "Plain"

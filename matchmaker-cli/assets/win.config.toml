@@ -22,6 +22,7 @@ delay_clear_ms = 250
 # wrap = true
 # uniformly_truncate_columns = false
 max_height = 16
+resize_col_thresholds = [4, 4]
 
 [status]
 template = '\m/\t'
@@ -116,13 +117,22 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 # "alt-right" = "HScroll(1)"
 # "alt-w" = "ToggleWrap",
 # "alt-shift-w" = "TogglePreviewWrap",
+# "ctrl-j" = "Up"
+# "ctrl-k" = "Down"
+"alt-w" = ["ToggleWrap", "ToggleHeaderWrap"]
 
 # "ctrl-shift-right" = "PreviewHScroll(1)" # requires keyboard enhancement
 # "ctrl-shift-left" = "PreviewHScroll(-1)"
 # "ctrl-shift-up" = "PreviewScroll(1)" # zoom or row-based persistent scroll
 # "ctrl-shift-down" = "PreviewScroll(-1)"
-
-"alt-w" = ["ToggleWrap", "ToggleHeaderWrap"]
+# "?" = "SwitchPreview"
+# "alt-/" = "NextPreview"
+# "alt-shift-/" = "PrevPreview"
+# "alt-h" = "Help"
+"alt-shift-=" = "ExpandPreview"
+"alt-+" = "ExpandPreview" # A terminal might only transmit alt-shift-=
+"alt-shift-hyphen" = "ShrinkPreview"
+"alt-j" = "PreviewJump"
 
 # Columns
 "ctrl-." = "NextColumn" # requires keyboard enhancement
@@ -138,19 +148,6 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 
 "alt-=" = "ExpandColumn"
 "alt-hyphen" = "ShrinkColumn"
-
-# Preview
-"ctrl-j" = "PreviewJump"
-
-### (DEFAULTS) ###
-# "?" = "SwitchPreview"
-# "alt-/" = "NextPreview"
-# "alt-shift-/" = "PrevPreview"
-# "alt-h" = "Help"
-
-"alt-shift-=" = "ExpandPreview"
-"alt-+" = "ExpandPreview" # A terminal might only transmit alt-shift-=
-"alt-shift-hyphen" = "ShrinkPreview"
 
 # Reserved
 "F1" = "@help"
@@ -184,6 +181,9 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 "ctrl-n" = "@new"
 
 "@accept" = "Accept"
+# editor binds are gated on a column named `file` via the `{file}^^` prefix;
+# presets without one leave `@open` undefined, keeping ctrl-o / alt-o out of
+# the help page
 "{file}^^@open" = ["#open in editor", "ExecuteOrConfirm(powershell -Command \"& $env:EDITOR {file}\")"]
 "{file}^^@open (2)" = ["#replace with editor", "Become(powershell -Command \"& $env:EDITOR {file}\")"]
 "@reload" = "Reload"

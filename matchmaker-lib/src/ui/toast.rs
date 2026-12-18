@@ -167,6 +167,7 @@ pub fn entries() -> Vec<ToastEntry> {
 #[derive(Debug, Clone)]
 pub struct ToastUI {
     pub config: ToastConfig,
+    pub show: bool,
     area: Rect,
     offset: u16,
     /// Stick to the newest entry until the user scrolls up.
@@ -183,10 +184,17 @@ impl ToastUI {
     pub fn new(config: ToastConfig) -> Self {
         Self {
             config,
+            show: true,
             area: Rect::default(),
             offset: 0,
             follow: true,
         }
+    }
+
+    pub fn show(&mut self, show: bool) -> bool {
+        let changed = self.show != show;
+        self.show = show;
+        changed
     }
 
     pub fn wrap(&mut self, wrap: bool) {
@@ -211,7 +219,7 @@ impl ToastUI {
 
     /// Rows the toast occupies: up to `max_height` message rows plus the frame.
     pub fn height(&self, width: u16) -> u16 {
-        if self.config.max_height == 0 {
+        if !self.show || self.config.max_height == 0 {
             return 0;
         }
 
@@ -231,6 +239,9 @@ impl ToastUI {
     /// Store the allotted area and update the scroll offset.
     pub fn update(&mut self, area: Rect) {
         self.area = area;
+        if !self.show {
+            return;
+        }
 
         let entries = entries();
         let rows = self.rows(&entries, area.width);
@@ -258,7 +269,7 @@ impl ToastUI {
 
     /// Render into `area`.
     pub fn render(&self, frame: &mut Frame, area: Rect) {
-        if area.height == 0 {
+        if !self.show || area.height == 0 {
             return;
         }
 

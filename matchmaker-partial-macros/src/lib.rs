@@ -390,12 +390,26 @@ fn build_partial_struct_attrs(
     final_attrs
 }
 
-/// Heuristic: does the token stream mention `Default`?
-///
-/// Kept as a string match rather than path parsing to preserve long-standing
-/// behavior (e.g. `#[derive(MyDefaultThing)]` counts as providing `Default`).
+/// Does the `#[derive(...)]` attribute token stream include `Default`?
 fn contains_default(tokens: &proc_macro2::TokenStream) -> bool {
-    tokens.to_string().contains("Default")
+    let attrs = match Attribute::parse_outer.parse2(tokens.clone()) {
+        Ok(attrs) => attrs,
+        Err(_) => return false,
+    };
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("derive")
+            && attr
+                .parse_args_with(syn::punctuated::Punctuated::<Path, Token![,]>::parse_terminated)
+                .map(|paths| {
+                    paths.iter().any(|path| {
+                        path.segments.last().is_some_and(|segment| {
+                            segment.ident == "Default"
+                                && matches!(segment.arguments, PathArguments::None)
+                        })
+                    })
+                })
+                .unwrap_or(false)
+    })
 }
 
 fn struct_generic_idents(input: &ItemStruct) -> HashSet<Ident> {

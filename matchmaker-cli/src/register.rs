@@ -15,6 +15,7 @@ use matchmaker::{
     event::RenderSender,
     message::{Interrupt, RenderCommand},
     render::MMState,
+    tui::TtyMode,
     ui::toast,
 };
 use std::{io::Write, path::Path};
@@ -40,50 +41,54 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
             let payload = state.payload().clone();
             state.clear_interrupt(); // clear the payload pre-empting subsequent execute handler
 
-            // ShowPreview with a static preview payload pages the text directly
-            if payload.is_empty()
-                && let Some(Err(text)) = state.preview_set_payload()
-            {
-                let resolved =
-                    matchmaker::resolve_static_preview(&text, &help_factory, &help_config);
-                let ansi_text = matchmaker::utils::text_to_ansi(&resolved);
-                matchmaker_pager::page_text(&ansi_text, pager);
-                return;
-            }
-
-            let vars = state.make_env_vars();
-            let preview_template = if !payload.is_empty() {
-                payload
-            } else if let Some(Ok(s)) = state.preview_set_payload() {
-                s
-            } else {
-                state.preview_payload().clone()
-            };
-            let preview_cmd = format_cli(state, &preview_template, None);
-            let Some((child, stdout)) = Command::from_script(&preview_cmd, &preview_shell)
-                .envs(vars)
-                .spawn_piped()
-                ._elog()
-            else {
-                return;
-            };
-
-            #[cfg(not(all(feature = "pager", feature = "image")))]
-            let _ = &image_options;
-
-            if matchmaker_pager::minus_available() {
-                #[cfg(feature = "pager")]
+            let page = || {
+                // ShowPreview with a static preview payload pages the text directly
+                if payload.is_empty()
+                    && let Some(Err(text)) = state.preview_set_payload()
                 {
-                    #[cfg(feature = "image")]
-                    matchmaker_pager::minus_page_preview(stdout, child, pager, &image_options);
-                    #[cfg(not(feature = "image"))]
-                    matchmaker_pager::minus_page(stdout, child, pager);
+                    let resolved =
+                        matchmaker::resolve_static_preview(&text, &help_factory, &help_config);
+                    let ansi_text = matchmaker::utils::text_to_ansi(&resolved);
+                    matchmaker_pager::page_text(&ansi_text, pager);
+                    return;
                 }
-                #[cfg(not(feature = "pager"))]
-                let _ = (stdout, child, pager);
-            } else {
-                matchmaker_pager::external_pager(stdout, child)
-            }
+
+                let vars = state.make_env_vars();
+                let preview_template = if !payload.is_empty() {
+                    payload
+                } else if let Some(Ok(s)) = state.preview_set_payload() {
+                    s
+                } else {
+                    state.preview_payload().clone()
+                };
+                let preview_cmd = format_cli(state, &preview_template, None);
+                let Some((child, stdout)) = Command::from_script(&preview_cmd, &preview_shell)
+                    .envs(vars)
+                    .spawn_piped()
+                    ._elog()
+                else {
+                    return;
+                };
+
+                #[cfg(not(all(feature = "pager", feature = "image")))]
+                let _ = &image_options;
+
+                if matchmaker_pager::minus_available() {
+                    #[cfg(feature = "pager")]
+                    {
+                        #[cfg(feature = "image")]
+                        matchmaker_pager::minus_page_preview(stdout, child, pager, &image_options);
+                        #[cfg(not(feature = "image"))]
+                        matchmaker_pager::minus_page(stdout, child, pager);
+                    }
+                    #[cfg(not(feature = "pager"))]
+                    let _ = (stdout, child, pager);
+                } else {
+                    matchmaker_pager::external_pager(stdout, child)
+                }
+            };
+            page();
+            TtyMode::restore();
         });
     }
 
@@ -129,6 +134,7 @@ impl<S> Matchmaker<String, S, ConfigPreprocessedData> {
                 image_protocol,
                 matchmaker_pager::pager_cfg(),
             );
+            TtyMode::restore();
         });
     }
 

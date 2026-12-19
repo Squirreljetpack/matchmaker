@@ -13,6 +13,7 @@ use cba::{
     bait::ResultExt,
     broc::{CommandExt, EnvVars, SHELL, tty_or_inherit},
 };
+use matchmaker::tui::TtyMode;
 
 // ---------------------------------------------------------------------------
 // Process execution helpers (Non-Lua)
@@ -172,18 +173,22 @@ pub fn run_execute(
         &matchmaker::event::RenderSender<crate::action::MMAction>,
     >,
 ) -> Option<ExitDetails> {
-    #[cfg(feature = "mlua")]
-    if strategy.is_lua() {
-        return run_lua_status(strategy, envs, lua_state, true, render_tx);
-    }
-    let mut command = build_command(strategy, shell)?;
-    command
-        .envs(envs.as_strs())
-        .stdin(tty_or_inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
-    let status = command.status()._elog()?;
-    Some(ExitDetails::of(status))
+    let result = (|| {
+        #[cfg(feature = "mlua")]
+        if strategy.is_lua() {
+            return run_lua_status(strategy, envs, lua_state, true, render_tx);
+        }
+        let mut command = build_command(strategy, shell)?;
+        command
+            .envs(envs.as_strs())
+            .stdin(tty_or_inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit());
+        let status = command.status()._elog()?;
+        Some(ExitDetails::of(status))
+    })();
+    TtyMode::restore();
+    result
 }
 
 /// Run a command strategy silently in a detached background thread.

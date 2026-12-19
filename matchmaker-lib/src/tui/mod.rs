@@ -23,11 +23,13 @@ mod layout;
 mod query;
 mod reply;
 mod stream;
+mod tty;
 
 #[cfg(feature = "image")]
 pub use query::query_image;
 pub(crate) use reply::ReplyFilter;
 pub use stream::IoStream;
+pub use tty::TtyMode;
 
 /// Ownership of bracketed paste mode.
 #[cfg(feature = "bracketed-paste")]
@@ -85,6 +87,9 @@ where
 
         // important for getting cursor
         if config.stream != IoStream::Test {
+            if config.preserve_tty_mode {
+                let _ = TtyMode::get_or_init();
+            }
             crossterm::terminal::enable_raw_mode()?;
         }
 
@@ -365,6 +370,9 @@ where
 
         if self.config.stream != IoStream::Test {
             disable_raw_mode()._wlog();
+            if self.config.preserve_tty_mode {
+                TtyMode::restore();
+            }
         }
 
         self.in_execute = true;

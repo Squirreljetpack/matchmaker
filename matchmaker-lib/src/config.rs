@@ -108,6 +108,12 @@ pub struct TerminalConfig {
     pub osc52: bool,
     /// Whether to drop the end of the output of the copy command if it is a new line
     pub copy_trailing_newline: bool,
+    /// Snapshot the terminal attributes at TUI start and restore them when the
+    /// TUI pauses or exits, so foreground children cannot leak termios changes.
+    /// Set programmatically by clients that execute foreground commands.
+    #[partial(skip)]
+    #[serde(skip)]
+    pub preserve_tty_mode: bool,
 }
 
 impl Default for TerminalConfig {
@@ -122,6 +128,7 @@ impl Default for TerminalConfig {
             clear_after_execute: true,
             osc52: true,
             copy_trailing_newline: false,
+            preserve_tty_mode: false,
         }
     }
 }

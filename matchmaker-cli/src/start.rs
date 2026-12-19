@@ -530,7 +530,7 @@ const START_ERROR: Result<(), MatchError> = Err(MatchError::Abort(11));
 pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), MatchError> {
     let Config {
         render,
-        tui,
+        mut tui,
         previewer,
         matcher:
             MatcherConfig {
@@ -560,6 +560,8 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         mut envs,
         base: _,
     } = config;
+
+    tui.preserve_tty_mode = true;
 
     // -------- determine command ------------
     if let Some(first) = additional_commands.first_mut()

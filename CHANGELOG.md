@@ -1,3 +1,19 @@
+## [0.3.1] - 2026-12-19
+
+### 🚀 Features
+
+- *(lib)* Set default resize_col_threshold to none
+- *(pager)* Respect PG_IMAGES=false for markdown
+- *(config)* Vim arrows
+- *(toast)* Add show visibility toggle to ToastUI
+- *(tui)* Preserve original tty mode across foreground execution
+- *(cli)* Include gif in default image features
+
+### 🐛 Bug Fixes
+
+- *(lib)* Drop stdin after pick
+- *(image)* Round fitted cell box up so Resize::Fit keeps the filled axis
+
 ## [0.3.0] - 2026-12-16
 
 ### 🚀 Features

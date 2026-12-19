@@ -1,5 +1,7 @@
 # Matchmaker [![Crates.io](https://img.shields.io/crates/v/matchmaker-cli)](https://crates.io/crates/matchmaker-cli) [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://github.com/squirreljetpack/matchmaker/blob/main/matchmaker-cli/LICENSE)
 
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/matchmaker/)
+
 Matchmaker is fast, configurable and intuitive fuzzy searcher. It is useful for browsing and building [workflows](#presets) around any list or kind of data you can wrangle into a tabular format.
 
 It takes inspiration from [fzf](https://github.com/junegunn/fzf) in features and design, but reimagines the user experience. Built from the ground up in Rust, it brings a fully robust, modern and elegant search experience to the console.

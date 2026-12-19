@@ -166,9 +166,9 @@ instance — so a supported protocol may not be detected. Setting `protocol` to
 
 ## Formats
 
-PNG and JPEG always work, and SVG too in builds with the `image-svg` feature
-(the standard binary). SVG is rasterized on the way in, without fonts, so text
-in an SVG may be missing. GIF, BMP, ICO, TIFF and WebP are available with the
+PNG, JPEG, WebP and GIF always work, and SVG too in builds with the `image-svg`
+feature (the standard build). SVG is rasterized without fonts,
+so text in an SVG may be missing. BMP, ICO and TIFF are available with the
 `image-all` feature:
 
 ```sh

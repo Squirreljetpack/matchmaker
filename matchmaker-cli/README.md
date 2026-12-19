@@ -207,7 +207,7 @@ mm -o rg
 
 ### Themes
 
-https://github.com/user-attachments/assets/db86324f-e71c-4254-98e7-ddfd0c576da9
+https://github.com/user-attachments/assets/49ea93ee-7cd8-4cd2-8010-95a436011401
 
 ### Comparison with fzf
 

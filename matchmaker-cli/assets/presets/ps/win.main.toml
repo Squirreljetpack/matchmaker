@@ -147,7 +147,7 @@ return table.concat(ids, " ")
 local ids = {}
 for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
 if #ids == 0 then return end
-if not input.confirm("Kill " .. table.concat(ids, " ") .. "?") then return end
+if #ids > 1 and not input.confirm("Kill " .. table.concat(ids, " ") .. "?") then return end
 local script = ([=[
 $failed = @()
 foreach ($i in @(%s)) { try { Stop-Process -Id $i -ErrorAction Stop } catch { $failed += $i } }
@@ -165,7 +165,7 @@ if not r.ok then error(r.stderr) end
 local ids = {}
 for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
 if #ids == 0 then return end
-if not input.confirm("Kill " .. table.concat(ids, " ") .. "?") then return end
+if #ids > 1 and not input.confirm("Kill " .. table.concat(ids, " ") .. "?") then return end
 local failed = {}
 for _, id in ipairs(ids) do
   if not proc.run("taskkill", { "/PID", id, "/F" }).ok then failed[#failed + 1] = id end
@@ -181,7 +181,7 @@ if #failed > 0 then error("Failed: " .. table.concat(failed, " ")) end
 local ids = {}
 for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
 if #ids == 0 then return end
-if not input.confirm("Kill tree " .. table.concat(ids, " ") .. "?") then return end
+if #ids > 1 and not input.confirm("Kill tree " .. table.concat(ids, " ") .. "?") then return end
 local script = ([=[
 $failed = @()
 $pending = New-Object System.Collections.Queue
@@ -209,7 +209,7 @@ if not r.ok then error(r.stderr) end
 local ids = {}
 for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
 if #ids == 0 then return end
-if not input.confirm("Kill tree " .. table.concat(ids, " ") .. "?") then return end
+if #ids > 1 and not input.confirm("Kill tree " .. table.concat(ids, " ") .. "?") then return end
 local failed = {}
 for _, id in ipairs(ids) do
   if not proc.run("taskkill", { "/PID", id, "/T", "/F" }).ok then failed[#failed + 1] = id end

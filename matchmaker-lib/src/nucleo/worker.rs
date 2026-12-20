@@ -14,7 +14,10 @@ use std::{
 };
 
 use super::{injector::WorkerInjector, query::PickerQuery};
-use crate::{SSS, config::StringOrInt};
+use crate::{
+    SSS,
+    config::{MatcherConfig, StringOrInt},
+};
 
 type ColumnFormatFn<T, D> = Box<dyn for<'a> Fn(&'a T, &'a D) -> Text<'a> + Send + Sync>;
 type ColumnIndexedFormatFn<T, D> =
@@ -216,6 +219,8 @@ where
     pub(super) version: Arc<AtomicU32>,
     // pub settings: WorkerSettings,
     column_options: Vec<ColumnOptions>,
+    case_matching: nucleo::pattern::CaseMatching,
+    normalization: nucleo::pattern::Normalization,
 }
 
 // #[derive(Debug, Default)]
@@ -307,6 +312,8 @@ where
                 default_column,
             ),
             column_options: vec![ColumnOptions::default(); columns.len()],
+            case_matching: nucleo::pattern::CaseMatching::Smart,
+            normalization: nucleo::pattern::Normalization::Smart,
             columns,
             data,
             version: Arc::new(AtomicU32::new(0)),
@@ -328,7 +335,14 @@ where
     ///
     /// The config is cloned into every rayon thread's matcher via
     /// `nucleo::Nucleo::update_backend`, so it takes effect on the next match.
-    pub fn set_config(&mut self, config: impl Into<nucleo::MatcherBackend>) {
+    pub fn set_config(&mut self, config: impl Into<MatcherConfig>) {
+        let config = config.into();
+        self.case_matching = config.case_matching;
+        self.normalization = if config.normalize {
+            nucleo::pattern::Normalization::Smart
+        } else {
+            nucleo::pattern::Normalization::Never
+        };
         self.nucleo.update_backend(config.into());
     }
 
@@ -430,8 +444,8 @@ where
             self.nucleo.pattern.reparse(
                 i,
                 pattern,
-                nucleo::pattern::CaseMatching::Smart,
-                nucleo::pattern::Normalization::Smart,
+                self.case_matching,
+                self.normalization,
                 is_append,
             );
         }
@@ -611,5 +625,52 @@ mod tests {
         let (snapshot, status) = new_snapshot(&mut worker.nucleo);
         assert_eq!(status.matched_count, 1);
         assert_eq!(snapshot.get_matched_item(0).unwrap().data, "banana");
+    }
+
+    #[test]
+    fn test_worker_case_matching_config() {
+        let mut worker = Worker::<String>::new_single_column();
+        let inj = worker.injector();
+        let _ = inj.push("delta".to_string());
+        drop(inj);
+
+        worker.find("D");
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        let (_, status) = new_snapshot(&mut worker.nucleo);
+        assert_eq!(status.matched_count, 0);
+
+        worker.find("");
+        let mut config = MatcherConfig::default();
+        config.case_matching = nucleo::pattern::CaseMatching::Ignore;
+        worker.set_config(config);
+        worker.find("D");
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        let (_, status) = new_snapshot(&mut worker.nucleo);
+        assert_eq!(status.matched_count, 1);
+    }
+
+    #[test]
+    fn test_worker_frizbee_case_matching_config() {
+        let mut worker = Worker::<String>::new_single_column();
+        let inj = worker.injector();
+        let _ = inj.push("delta".to_string());
+        drop(inj);
+
+        let mut config = MatcherConfig::from(frizbee::Config::default());
+        config.case_matching = nucleo::pattern::CaseMatching::Respect;
+        worker.set_config(config);
+        worker.find("D");
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        let (_, status) = new_snapshot(&mut worker.nucleo);
+        assert_eq!(status.matched_count, 0);
+
+        worker.find("");
+        let mut config = MatcherConfig::from(frizbee::Config::default());
+        config.case_matching = nucleo::pattern::CaseMatching::Ignore;
+        worker.set_config(config);
+        worker.find("D");
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        let (_, status) = new_snapshot(&mut worker.nucleo);
+        assert_eq!(status.matched_count, 1);
     }
 }

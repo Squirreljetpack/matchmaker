@@ -1,3 +1,9 @@
+# This config file highlights a subset of available options.
+# Commented lines demonstrate defaults which are either
+# illustrative, or which users may want to tune.
+# A few are accompanied by a description of when to set,
+# those are non-default options.
+
 [tui]
 percentage = 60
 min = 10
@@ -85,7 +91,6 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 "shift-backtab" = ["Toggle", "Up"]
 
 # Edit
-### (DEFAULTS) ###
 # "right" = "ForwardChar"
 # "left" = "BackwardChar"
 # "ctrl-right" = "ForwardWord"
@@ -100,7 +105,6 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 "alt-1" = "Pos(0)"
 "alt-0" = "Pos(-1)"
 
-### (DEFAULTS) ###
 # "up" = "Up"
 # "down" = "Down"
 # "pagedown" = "HalfPageDown"

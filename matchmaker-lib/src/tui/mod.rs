@@ -62,6 +62,10 @@ where
     image_query: query::ImageQuery,
 
     in_execute: bool,
+
+    /// Last OSC 11 background color written to the terminal, so we only emit on
+    /// change and emit OSC 111 on exit iff we actually changed it.
+    osc11_bg: Option<(u8, u8, u8)>,
 }
 
 impl<W> Tui<W>
@@ -196,6 +200,7 @@ where
             #[cfg(feature = "image")]
             image_query,
             in_execute: false,
+            osc11_bg: None,
         })
     }
 
@@ -317,6 +322,8 @@ where
             log::debug!("Skipped teardown after already having left");
             return;
         }
+        self.reset_background_color();
+
         let backend = self.terminal.backend_mut();
 
         if self.config.extended_keys {
@@ -381,6 +388,8 @@ where
 
     // todo: for some reason this leaves artifacts that initial tui.flush cannot remove after we implemented aggressive caching
     pub fn exit_lite(&mut self) {
+        self.reset_background_color();
+
         let backend = self.terminal.backend_mut();
 
         // execute!(backend, LeaveAlternateScreen, DisableMouseCapture)._wlog();
@@ -433,6 +442,32 @@ where
     }
     pub fn set_fullscreen(&mut self) {
         self.config.layout = None;
+    }
+
+    /// Sync the terminal's dynamic background color (OSC 11/111) to `color` while
+    /// fullscreen, or reset it when `color` is `None` or the TUI is inline.
+    pub fn sync_background_color(&mut self, color: Option<(u8, u8, u8)>) {
+        let target = if self.is_fullscreen() { color } else { None };
+        if self.osc11_bg == target {
+            return;
+        }
+        let backend = self.terminal.backend_mut();
+        let res = match target {
+            Some((r, g, b)) => {
+                write!(backend, "\x1b]11;#{r:02x}{g:02x}{b:02x}\x07").and_then(|()| backend.flush())
+            }
+            None => backend
+                .write_all(b"\x1b]111\x07")
+                .and_then(|()| backend.flush()),
+        };
+        if res._elog().is_some() {
+            self.osc11_bg = target;
+        }
+    }
+
+    /// Reset the terminal background color (OSC 111) if we previously set it.
+    pub fn reset_background_color(&mut self) {
+        self.sync_background_color(None);
     }
 }
 

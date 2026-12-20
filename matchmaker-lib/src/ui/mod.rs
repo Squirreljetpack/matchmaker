@@ -183,6 +183,20 @@ impl UI {
         self.config.outer_frame.resolved(self.reverse())
     }
 
+    /// Resolve the outermost frame's background color as an RGB triple for OSC 11.
+    ///
+    /// Checks `outer_frame.style.bg` first and falls back to `frame.style.bg` when
+    /// `outer_frame.style.bg` is unset (explicit `Color::Reset` on `outer_frame` still
+    /// opts out). Named ANSI colors (0..=15) depend on the terminal's palette and return
+    /// `None`.
+    pub fn outer_frame_bg(&self) -> Option<(u8, u8, u8)> {
+        self.outer_frame()
+            .style
+            .bg
+            .or(self.frame().style.bg)
+            .and_then(color_to_rgb)
+    }
+
     pub fn frame(&self) -> FrameSetting {
         self.config.frame.resolved(self.reverse())
     }
@@ -207,6 +221,23 @@ impl UI {
             width: self.area.width + outer_frame.width(),
             height: self.area.height + outer_frame.height(),
         }
+    }
+}
+
+fn color_to_rgb(color: ratatui::style::Color) -> Option<(u8, u8, u8)> {
+    use ratatui::style::Color;
+    match color {
+        Color::Rgb(r, g, b) => Some((r, g, b)),
+        Color::Indexed(idx @ 16..=231) => {
+            let idx = idx - 16;
+            let comp = |c: u8| if c == 0 { 0 } else { 55 + 40 * c };
+            Some((comp(idx / 36), comp((idx / 6) % 6), comp(idx % 6)))
+        }
+        Color::Indexed(idx @ 232..=255) => {
+            let v = 8 + (idx - 232) * 10;
+            Some((v, v, v))
+        }
+        _ => None,
     }
 }
 

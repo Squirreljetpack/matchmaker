@@ -856,6 +856,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
             }
 
             // 3. Pure rendering phase
+            tui.sync_background_color(ui.outer_frame_bg());
             let preview_side = preview_ui
                 .as_ref()
                 .filter(|p| p.visible())

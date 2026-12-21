@@ -326,11 +326,10 @@ impl<A: ActionExt> EventLoop<A> {
         interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
         // Registered once for the whole loop; recreated per-iteration they
-        // would miss signals arriving between polls. SIGINT is tracked
-        // separately so it can be ignored while an external command owns the
-        // terminal.
-        let mut sigint = SigintStream::new();
-        let mut terminations = termination_status();
+        // would miss signals arriving between polls. Restored automatically
+        // when `EventLoop::run` exits so callers are not left with swallowed
+        // signals.
+        let mut signals = SignalListener::new();
 
         if let Some(path) = self.key_file.clone() {
             // log::debug!("Cleaning up temp files @ {path:?}");
@@ -364,20 +363,23 @@ impl<A: ActionExt> EventLoop<A> {
                     // While paused, a foreground child owns the terminal and
                     // receives ^C directly; consume SIGINT so it is not queued
                     // and replayed on resume.
-                    _ = sigint.recv() => {
-                        debug!("Ignoring SIGINT while paused");
-                    }
-
-                    status = &mut terminations => {
-                        info!("Received termination signal while paused, exiting with {status}");
-                        self.exit_after_teardown(status);
+                    sig = signals.recv() => {
+                        match sig {
+                            ReceivedSignal::Int => {
+                                debug!("Ignoring SIGINT while paused");
+                            }
+                            ReceivedSignal::Terminate(status) => {
+                                info!("Received termination signal while paused, exiting with {status}");
+                                self.exit_after_teardown(status);
+                            }
+                        }
                     }
 
                     event = self.rx.recv() => {
                         if let Some(event) = event {
                             if matches!(event, Event::Resume) {
                                 debug!("Resumed from pause");
-                                sigint.drain();
+                                signals.drain_sigint();
                                 self.paused = false;
                                 self.dirty = true;
                                 if !self.optional_stream {
@@ -439,17 +441,20 @@ impl<A: ActionExt> EventLoop<A> {
                     }
                 }
 
-                _ = sigint.recv() => {
-                    info!("Received termination signal, exiting with 130");
-                    self.exit_after_teardown(130);
-                }
-
                 // OS-level termination: leave through the normal teardown
                 // path so raw mode, mouse capture etc. are restored, with the
                 // shell-conventional exit status for each signal.
-                status = &mut terminations => {
-                    info!("Received termination signal, exiting with {status}");
-                    self.exit_after_teardown(status);
+                sig = signals.recv() => {
+                    match sig {
+                        ReceivedSignal::Int => {
+                            info!("Received termination signal, exiting with 130");
+                            self.exit_after_teardown(130);
+                        }
+                        ReceivedSignal::Terminate(status) => {
+                            info!("Received termination signal, exiting with {status}");
+                            self.exit_after_teardown(status);
+                        }
+                    }
                 }
 
                 // Scroll debounce deadline — flush all buffered scroll events
@@ -703,50 +708,198 @@ async fn scroll_deadline_future(deadline: &mut Option<std::pin::Pin<Box<time::Sl
     }
 }
 
-/// Persistent SIGINT listener on Unix; pends forever on other platforms.
-struct SigintStream {
-    #[cfg(unix)]
-    rx: Option<tokio::signal::unix::Signal>,
+#[cfg_attr(not(unix), allow(dead_code))]
+enum ReceivedSignal {
+    Int,
+    Terminate(i32),
 }
 
-impl SigintStream {
-    fn new() -> Self {
-        #[cfg(unix)]
-        {
-            use tokio::signal::unix::{SignalKind, signal};
-            let rx = match signal(SignalKind::interrupt()) {
-                Ok(rx) => Some(rx),
-                Err(e) => {
-                    error!("Failed to register SIGINT listener: {e}");
-                    None
-                }
+#[cfg(unix)]
+mod unix_signals {
+    use std::io::{self, Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    use log::error;
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+    use tokio::io::unix::AsyncFd;
+
+    use super::ReceivedSignal;
+
+    static WRITE_FD: AtomicI32 = AtomicI32::new(-1);
+
+    extern "C" fn handle_signal(sig: nix::libc::c_int) {
+        let fd = WRITE_FD.load(Ordering::Relaxed);
+        if fd >= 0 {
+            let byte = sig as u8;
+            // SAFETY: `write` on a non-blocking fd is async-signal-safe.
+            unsafe {
+                nix::libc::write(fd, (&raw const byte).cast(), 1);
+            }
+        }
+    }
+
+    /// Scoped Unix signal listener for `SIGINT`, `SIGTERM`, and `SIGHUP`.
+    ///
+    /// Restores the previous `SigAction` for every registered signal on drop so
+    /// host processes (and subsequent commands) do not inherit swallowed signal
+    /// handlers after the picker exits.
+    pub(super) struct SignalListener {
+        inner: Option<ActiveSignals>,
+    }
+
+    struct ActiveSignals {
+        read_fd: AsyncFd<UnixStream>,
+        write_fd: UnixStream,
+        previous: Vec<(Signal, SigAction)>,
+        terminated: bool,
+    }
+
+    impl SignalListener {
+        pub(super) fn new() -> Self {
+            Self {
+                inner: ActiveSignals::new(),
+            }
+        }
+
+        pub(super) async fn recv(&mut self) -> ReceivedSignal {
+            let Some(active) = &mut self.inner else {
+                std::future::pending::<()>().await;
+                unreachable!()
             };
-            Self { rx }
+            if active.terminated {
+                std::future::pending::<()>().await;
+                unreachable!()
+            }
+
+            loop {
+                let Ok(mut guard) = active.read_fd.readable().await else {
+                    std::future::pending::<()>().await;
+                    unreachable!()
+                };
+                let mut byte = [0u8; 1];
+                match guard.get_inner().read(&mut byte) {
+                    Ok(1) => match byte[0] as nix::libc::c_int {
+                        s if s == Signal::SIGINT as nix::libc::c_int => return ReceivedSignal::Int,
+                        s if s == Signal::SIGTERM as nix::libc::c_int => {
+                            active.terminated = true;
+                            return ReceivedSignal::Terminate(143);
+                        }
+                        s if s == Signal::SIGHUP as nix::libc::c_int => {
+                            active.terminated = true;
+                            return ReceivedSignal::Terminate(129);
+                        }
+                        _ => continue,
+                    },
+                    Ok(_) => {
+                        std::future::pending::<()>().await;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        guard.clear_ready();
+                    }
+                    Err(_) => {
+                        std::future::pending::<()>().await;
+                    }
+                }
+            }
         }
-        #[cfg(not(unix))]
-        {
-            Self {}
+
+        /// Discard any `SIGINT` queued while a foreground child owned the
+        /// terminal, preserving any pending `SIGTERM`/`SIGHUP`.
+        pub(super) fn drain_sigint(&mut self) {
+            let Some(active) = &mut self.inner else {
+                return;
+            };
+            let mut buf = [0u8; 64];
+            let mut kept = Vec::new();
+            loop {
+                match active.read_fd.get_ref().read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        for &b in &buf[..n] {
+                            if b as nix::libc::c_int != Signal::SIGINT as nix::libc::c_int {
+                                kept.push(b);
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            if !kept.is_empty() {
+                let _ = (&active.write_fd).write_all(&kept);
+            }
         }
     }
 
-    async fn recv(&mut self) {
-        #[cfg(unix)]
-        if let Some(rx) = &mut self.rx
-            && rx.recv().await.is_some()
-        {
-            return;
+    impl ActiveSignals {
+        fn new() -> Option<Self> {
+            let (write_fd, read_fd) = UnixStream::pair()
+                .map_err(|e| error!("Failed to create signal socketpair: {e}"))
+                .ok()?;
+            if let Err(e) = write_fd.set_nonblocking(true) {
+                error!("Failed to configure signal writer: {e}");
+                return None;
+            }
+            if let Err(e) = read_fd.set_nonblocking(true) {
+                error!("Failed to configure signal reader: {e}");
+                return None;
+            }
+            let read_fd = AsyncFd::new(read_fd)
+                .map_err(|e| error!("Failed to register signal reader with tokio: {e}"))
+                .ok()?;
+
+            WRITE_FD.store(write_fd.as_raw_fd(), Ordering::Release);
+
+            let action = SigAction::new(
+                SigHandler::Handler(handle_signal),
+                SaFlags::SA_RESTART,
+                SigSet::empty(),
+            );
+            let mut previous = Vec::with_capacity(3);
+            for sig in [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP] {
+                match unsafe { sigaction(sig, &action) } {
+                    Ok(prev) => previous.push((sig, prev)),
+                    Err(e) => error!("Failed to register {sig:?} handler: {e}"),
+                }
+            }
+
+            Some(Self {
+                read_fd,
+                write_fd,
+                previous,
+                terminated: false,
+            })
         }
-        std::future::pending::<()>().await
     }
 
-    /// Discard any SIGINT already queued while a foreground child owned the terminal.
-    fn drain(&mut self) {
-        #[cfg(unix)]
-        if let Some(rx) = &mut self.rx {
-            use futures::FutureExt;
-            while let Some(Some(())) = rx.recv().now_or_never() {}
+    impl Drop for ActiveSignals {
+        fn drop(&mut self) {
+            for (sig, prev) in self.previous.drain(..) {
+                let _ = unsafe { sigaction(sig, &prev) };
+            }
+            WRITE_FD.store(-1, Ordering::Release);
         }
     }
+}
+
+#[cfg(unix)]
+use unix_signals::SignalListener;
+
+#[cfg(not(unix))]
+struct SignalListener;
+
+#[cfg(not(unix))]
+impl SignalListener {
+    fn new() -> Self {
+        Self
+    }
+
+    async fn recv(&mut self) -> ReceivedSignal {
+        std::future::pending().await
+    }
+
+    fn drain_sigint(&mut self) {}
 }
 
 /// Discard unread bytes from the terminal input queue so keystrokes typed
@@ -762,53 +915,6 @@ fn flush_tty_input() {
         } else if let Err(e) = tcflush(std::io::stdin(), FlushArg::TCIFLUSH) {
             debug!("tcflush(stdin) failed: {e}");
         }
-    }
-}
-
-/// Resolves with the shell-conventional exit status of the first termination
-/// signal received (SIGTERM → 143, SIGHUP → 129). Pends forever on platforms
-/// without signals or when listener registration fails.
-fn termination_status() -> std::pin::Pin<Box<dyn std::future::Future<Output = i32> + Send>> {
-    #[cfg(unix)]
-    {
-        use futures::FutureExt;
-        use tokio::signal::unix::{SignalKind, signal};
-
-        let listen = |kind: SignalKind, code: i32| match signal(kind) {
-            Ok(mut rx) => async move {
-                rx.recv().await;
-                code
-            }
-            .boxed(),
-            Err(e) => {
-                error!("Failed to register signal listener: {e}");
-                async move {
-                    std::future::pending::<()>().await;
-                    code
-                }
-                .boxed()
-            }
-        };
-
-        let mut sigterm = listen(SignalKind::terminate(), 143);
-        let mut sighup = listen(SignalKind::hangup(), 129);
-
-        // Fused: the render loop keeps polling this arm until teardown
-        // finishes, and polling a completed future again would panic.
-        Box::pin(
-            async move {
-                tokio::select! {
-                    code = &mut sigterm => code,
-                    code = &mut sighup => code,
-                }
-            }
-            .fuse(),
-        )
-    }
-
-    #[cfg(not(unix))]
-    {
-        Box::pin(std::future::pending())
     }
 }
 

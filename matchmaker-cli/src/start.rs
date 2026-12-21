@@ -645,6 +645,9 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     mode.push_str(",win");
     #[cfg(feature = "mlua")]
     mode.push_str(",lua");
+    if !additional_commands.is_empty() {
+        mode.push_str(&format!(",#{initial_index}"));
+    }
 
     matchmaker::event::set_mode(&mode);
 

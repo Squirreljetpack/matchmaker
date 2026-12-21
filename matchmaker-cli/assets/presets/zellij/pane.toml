@@ -1,0 +1,214 @@
+# Focus a pane in the current or another zellij session
+
+# `additional_commands` switches between panes in every other running session
+# and panes in the current session; the automatic #0/#1 mode tags (#0 =
+# other sessions, #1 = current session) select the matching binds. Starts on
+# other sessions and falls back to current when no other session has panes.
+
+base = "base.toml"
+
+[start]
+command = "@./zellij.sh other"
+additional_commands = [
+    "",
+    "@./zellij.sh current",
+]
+
+[columns]
+max = 7
+default = "title"
+names = [
+    { name = "age", options = "Optional | OrUseDefault" },
+    { name = "session", options = "Optional | OrUseDefault" },
+    { name = "pane", hidden = true },
+    { name = "tab" },
+    { name = "title", options = "Optional" },
+    { name = "tabid", hidden = true },
+    { name = "tabpos", hidden = true },
+]
+
+# --- Preview ---------------------------------------------------------------
+# live screen of the selected pane
+[[preview.layout]]
+side = "top"
+percentage = 50
+min = 5
+max = 50
+frame.border_type = "Plain"
+command = '''
+if [ "${MM_INDEX:-0}" = 1 ]; then
+    zellij action dump-screen --pane-id {pane} 2>/dev/null || true
+else
+    zellij -s {session} action dump-screen --pane-id {pane} 2>/dev/null || true
+fi
+'''
+
+# stubs disabling the base config preview layouts
+[[preview.layout]]
+max = 0
+
+[[preview.layout]]
+max = 0
+
+# --- UI --------------------------------------------------------------------
+[header]
+content = ["AGE", "SESSION", "PANE", "TAB", "TITLE", "TAB_ID", "TAB_POS"]
+
+[query]
+prompt = "other> "
+
+# --- Binds -----------------------------------------------------------------
+[binds]
+# switch between other-session and current-session panes
+"@reload" = ["#next source", "ReloadNext"]
+"@reload (2)" = ["#prev source", "ReloadPrev"]
+
+"Start" = '''Transform(
+if [ "${MM_INDEX:-0}" = 0 ]; then
+    if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-other-panes; then
+        echo "UnhideColumn(session)"
+        echo "SetPrompt(other> )"
+    else
+        echo "ReloadNext"
+    fi
+else
+    echo "HideColumn(session)"
+    echo "SetPrompt(current> )"
+fi
+)'''
+"Reloaded" = '''Transform(
+if [ "${MM_INDEX:-0}" = 0 ]; then
+    if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-other-panes; then
+        echo "UnhideColumn(session)"
+        echo "SetPrompt(other> )"
+    else
+        echo "ReloadNext"
+    fi
+else
+    echo "HideColumn(session)"
+    echo "SetPrompt(current> )"
+fi
+)'''
+
+"#0^^@accept" = '''Become(exec "$(dirname -- "$MM_OVERRIDE")"/zellij.sh switch-pane {session} {pane} {tabpos} {tabid})'''
+"#1^^@accept" = 'Become(zellij action focus-pane-id {pane})'
+
+"@print" = [
+    "#print",
+    '''Become(
+set -- {+pane}
+for s in {+session}; do
+    printf '%s\t%s\n' "$s" "$1"
+    shift
+done
+)''',
+]
+
+"@copy" = '''CopyAsync(
+set -- {+pane}
+for s in {+session}; do
+    printf '%s:%s\n' "$s" "$1"
+    shift
+done
+)'''
+
+"#0^^@rm" = [
+    "#kill",
+    '''ExecuteOrConfirm(
+set -- {+title}
+labels=()
+for s in {+session}; do
+    labels+=("$1 ($s)")
+    shift
+done
+if [ ${#labels[@]} -eq 1 ]; then
+    printf "Close pane: %s? [Y/n]: " "${labels[@]}"
+else
+    printf "Close %s panes?\n" "${#labels[@]}"
+    printf '    %s\n' "${labels[@]}"
+    printf '[Y/n]: '
+fi
+read -r
+case "$REPLY" in
+    [Yy]*|'') ;;
+    *) exit 0 ;;
+esac
+set -- {+session}
+f=()
+for p in {+pane}; do
+    zellij -s "$1" action close-pane --pane-id "$p" 2>/dev/null || f+=("$1:$p")
+    shift
+done
+if [ ${#f[@]} -ne 0 ]; then
+    echo "Failed: ${f[*]}"
+    exit 1
+fi
+exit 0
+)''',
+    "Reload",
+]
+
+"#1^^@rm" = [
+    "#kill",
+    '''ExecuteOrConfirm(
+titles=({+title})
+panes=({+pane})
+if [ ${#panes[@]} -eq 1 ]; then
+    printf "Close pane: %s? [Y/n]: " "${titles[@]}"
+else
+    printf "Close %s panes?\n" "${#panes[@]}"
+    printf '    %s\n' "${titles[@]}"
+    printf '[Y/n]: '
+fi
+read -r
+case "$REPLY" in
+    [Yy]*|'') ;;
+    *) exit 0 ;;
+esac
+f=()
+for p in "${panes[@]}"; do
+    zellij action close-pane --pane-id "$p" 2>/dev/null || f+=("$p")
+done
+if [ ${#f[@]} -ne 0 ]; then
+    echo "Failed: ${f[*]}"
+    exit 1
+fi
+exit 0
+)''',
+    "Reload",
+]
+
+# kill the sessions of the selected panes (deduplicated, since several panes
+# may belong to the same session); only in the other-sessions view
+"#0^^alt-d" = [
+    "#kill session",
+    '''ExecuteOrConfirm(
+sessions=($(printf '%s\n' {+session} | sort -u))
+if [ ${#sessions[@]} -eq 1 ]; then
+    printf "Kill session: %s? [Y/n]: " "${sessions[@]}"
+else
+    printf "Kill %s sessions?\n" "${#sessions[@]}"
+    printf '    %s\n' "${sessions[@]}"
+    printf '[Y/n]: '
+fi
+read -r
+case "$REPLY" in
+    [Yy]*|'') ;;
+    *) exit 0 ;;
+esac
+f=()
+for s in "${sessions[@]}"; do
+    zellij kill-session "$s" 2>/dev/null || f+=("$s")
+done
+if [ ${#f[@]} -ne 0 ]; then
+    echo "Failed: ${f[*]}"
+    exit 1
+fi
+exit 0
+)''',
+    "Reload",
+]
+
+# ring navigation
+"@next" = "BecomeSilent(mm -o zellij/layout)"
+"@prev" = "BecomeSilent(mm -o zellij/session)"

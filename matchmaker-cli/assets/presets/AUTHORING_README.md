@@ -120,9 +120,9 @@ requirements.
 
 ```sh
 mm -o zellij/session
-mm -o zellij/current
+mm -o zellij/pane
 mm -o zellij/layout
-mm -o zellij/other
+mm -o zellij/layout -- my-layout
 ```
 
 Requirements: `zellij`, `jq`, and `awk`.

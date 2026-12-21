@@ -175,6 +175,8 @@ Matchmaker initializes with a default mode based on how it was started. The mode
 
 You can set the initial mode using `start.mode`.
 
+When `start.additional_commands` is non-empty, an automatic `#<index>` tag (`#0`, `#1`, …) tracks the active 0-based reload command index. It is set at startup and updated by `ReloadNext`/`ReloadPrev`, so mode-gated binds can follow the active command (e.g. `"#1^^@accept"`).
+
 Scroll to the bottom for some examples.
 
 ---

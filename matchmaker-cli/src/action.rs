@@ -260,6 +260,7 @@ pub fn action_handler(
                 return;
             }
 
+            let old_index = additional_commands.1;
             let index = match x {
                 None => {
                     additional_commands.1 =
@@ -268,6 +269,7 @@ pub fn action_handler(
                 }
                 Some(x) => {
                     if x < additional_commands.0.len() {
+                        additional_commands.1 = x;
                         x
                     } else {
                         error!("Index {x} is out of bounds for ReloadNext");
@@ -277,6 +279,10 @@ pub fn action_handler(
             };
             let payload = &additional_commands.0[index];
             state.envs.set("MM_INDEX", index);
+            if old_index != index {
+                let _ = bind_tx.send(BindDirective::PopMode(format!("#{old_index}")));
+                let _ = bind_tx.send(BindDirective::PushMode(format!("#{index}")));
+            }
             state.set_interrupt(Interrupt::Reload, payload.clone());
         }
 
@@ -285,6 +291,7 @@ pub fn action_handler(
                 return;
             }
 
+            let old_index = additional_commands.1;
             additional_commands.1 = (additional_commands.1 + additional_commands.0.len() - 1)
                 % additional_commands.0.len();
 
@@ -293,6 +300,10 @@ pub fn action_handler(
             let payload = &additional_commands.0[index];
 
             state.envs.set("MM_INDEX", index);
+            if old_index != index {
+                let _ = bind_tx.send(BindDirective::PopMode(format!("#{old_index}")));
+                let _ = bind_tx.send(BindDirective::PushMode(format!("#{index}")));
+            }
 
             state.set_interrupt(Interrupt::Reload, payload.clone());
         }

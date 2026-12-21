@@ -1,20 +1,24 @@
 # Zellij pickers
 
-Four pickers for Zellij: switch sessions, jump to a pane, or apply a layout.
-They form a ring, and the pane pickers are skipped automatically when they
-would be empty.
+Three pickers for Zellij: switch sessions, jump to a pane, or apply a layout.
+They form a ring, and the pane picker is skipped automatically when it would be
+empty.
 
 ## Usage
 
 ```sh
 mm -o zellij/session
-mm -o zellij/current
+mm -o zellij/pane
 mm -o zellij/layout
 mm -o zellij/layout -- my-layout
-mm -o zellij/other
 ```
 
 Requirements: `zellij`, `jq`, and `awk`.
+
+`pane` starts on panes in other running sessions (available outside Zellij)
+and switches to panes in the current session automatically when no other
+session has panes; `@reload` switches between the two views. Current-session
+pane and layout actions require running inside Zellij.
 
 ## Presets
 
@@ -28,29 +32,22 @@ Zellij or switches to the session from inside. The preview summarizes tabs and
 pane titles; a second layout shows the active pane of a running session or the
 cached layout of an exited one. `@rm` kills the selected sessions after
 confirmation, and `@new` starts one with Zellij's generated name. `@next` opens
-`current`, or `layout` when there are no panes to focus; `@prev` opens `other`,
-or `layout` when there are no other panes.
+`pane`, or `layout` when there are no panes to focus; `@prev` opens `layout`.
 
-### current
+### pane
 
-Focus a pane in the current session.
+Focus a pane in the current or another session.
 
-Lists the session's terminal panes except the one running Matchmaker, so it only
-produces rows from inside Zellij; `TAB_ID` is the tab's id and `TAB_POS` its
-index in the tab strip. `<enter>` focuses the selected pane and `@rm` closes the
-selected panes after confirmation. The preview follows the pane's live screen.
-`@next` opens `layout`, and `@prev` returns to `session`.
-
-### other
-
-Jump to a pane in another session.
-
-Lists panes from every other running session, again with `TAB_ID` and `TAB_POS`.
-`<enter>` switches to that session with the pane focused, attaching afterwards
-when run from outside Zellij, and `@rm` closes the selected panes. `alt-d` kills
-the sessions containing the selection, deduplicated, after confirmation. The
-preview shows the pane's live screen. `@next` wraps around to `session`, and
-`@prev` returns to `layout`.
+`@reload` (`ctrl-r`) and `@reload (2)` (`ctrl-shift-r`) switch between panes in
+other running sessions (the default) and panes in the current session; when no
+other session has panes it falls back to the current session. `TAB_ID` is the
+tab's id and `TAB_POS` its index in the tab strip. `<enter>` focuses a
+current-session pane, or switches to the tab and pane in another session,
+attaching afterwards when run from outside Zellij. `@rm` closes the selected
+panes after confirmation; `alt-d` kills the sessions containing the selected
+panes, deduplicated, after confirmation and is only active in the other-sessions
+view. The preview follows the pane's live screen. `@next` opens `layout`;
+`@prev` opens `session`.
 
 ### layout
 
@@ -62,8 +59,7 @@ and skips swap variants. `<enter>` applies the layout to the active tab and keep
 existing terminal panes that do not fit. `@return` replaces the active tab's
 panes instead, closing terminals that do not fit, without confirmation or undo;
 `@new` opens the layout in a new tab. The preview is the KDL that Zellij
-resolves for the layout name. Run it from inside Zellij. `@next` opens `other`,
-or `session` when there are no other panes; `@prev` opens `current`, or `session`
-when there are no panes to focus.
+resolves for the layout name. Run it from inside Zellij. `@next` opens
+`session`; `@prev` opens `pane`, or `session` when there are no panes to focus.
 
 ![Zellij layout picker](./.README.assets/layout-picker.png)

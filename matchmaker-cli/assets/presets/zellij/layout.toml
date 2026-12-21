@@ -56,17 +56,12 @@ prompt = "layout> "
     '''Become(zellij --layout {name})''',
 ]
 
-# ring navigation (skip [other]/[current] when they would list no panes)
-"@next" = '''BecomeSilent(
-if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-other-panes; then
-    exec mm -o zellij/other
-else
-    exec mm -o zellij/session
-fi
-)'''
+# ring navigation (skip [pane] when it would list no panes)
+"@next" = "BecomeSilent(mm -o zellij/session)"
 "@prev" = '''BecomeSilent(
-if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-current-panes; then
-    exec mm -o zellij/current
+script="$(dirname -- "$MM_OVERRIDE")"/zellij.sh
+if "$script" has-other-panes || "$script" has-current-panes; then
+    exec mm -o zellij/pane
 else
     exec mm -o zellij/session
 fi

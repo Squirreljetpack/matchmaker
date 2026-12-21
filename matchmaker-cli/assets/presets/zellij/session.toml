@@ -105,18 +105,13 @@ exit 0
     "Reload",
 ]
 
-# ring navigation (skip [current]/[other] when they would list no panes)
+# ring navigation (skip [pane] when it would list no panes)
 "@next" = '''BecomeSilent(
-if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-current-panes; then
-    exec mm -o zellij/current
+script="$(dirname -- "$MM_OVERRIDE")"/zellij.sh
+if "$script" has-other-panes || "$script" has-current-panes; then
+    exec mm -o zellij/pane
 else
     exec mm -o zellij/layout
 fi
 )'''
-"@prev" = '''BecomeSilent(
-if "$(dirname -- "$MM_OVERRIDE")"/zellij.sh has-other-panes; then
-    exec mm -o zellij/other
-else
-    exec mm -o zellij/layout
-fi
-)'''
+"@prev" = "BecomeSilent(mm -o zellij/layout)"

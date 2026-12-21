@@ -221,6 +221,8 @@ where
     column_options: Vec<ColumnOptions>,
     case_matching: nucleo::pattern::CaseMatching,
     normalization: nucleo::pattern::Normalization,
+    match_hidden: bool,
+    hidden_mask: u64,
 }
 
 // #[derive(Debug, Default)]
@@ -314,6 +316,8 @@ where
             column_options: vec![ColumnOptions::default(); columns.len()],
             case_matching: nucleo::pattern::CaseMatching::Smart,
             normalization: nucleo::pattern::Normalization::Smart,
+            match_hidden: false,
+            hidden_mask: 0,
             columns,
             data,
             version: Arc::new(AtomicU32::new(0)),
@@ -343,6 +347,7 @@ where
         } else {
             nucleo::pattern::Normalization::Never
         };
+        self.match_hidden = config.match_hidden;
         self.nucleo.update_backend(config.into());
     }
 
@@ -392,6 +397,16 @@ where
     }
 
     pub fn find(&mut self, line: &str) {
+        self.find_with_hidden_mask(line, self.hidden_mask);
+    }
+
+    pub fn find_with_hidden(&mut self, line: &str, hidden: &crate::collections::HiddenColumns) {
+        self.find_with_hidden_mask(line, hidden.bits());
+    }
+
+    fn find_with_hidden_mask(&mut self, line: &str, next_hidden: u64) {
+        let prev_hidden = self.hidden_mask;
+        self.hidden_mask = next_hidden;
         let old_query = self.query.parse(line);
         // Nucleo indexes its columns by filter ordinal, while `column_options` is
         // indexed by column: keep both in view so an ignored column does not
@@ -408,38 +423,49 @@ where
                 .get(column_idx)
                 .copied()
                 .unwrap_or_default();
-            let pattern = self
-                .query
-                .get(&column.name)
-                .map(|s| &**s)
-                .unwrap_or_else(|| {
-                    options
-                        .contains(ColumnOptions::OrUseDefault)
-                        .then(|| self.query.primary_column_query())
-                        .flatten()
-                        .unwrap_or_default()
-                });
+            let bit = (column_idx < 64).then(|| 1u64 << column_idx).unwrap_or(0);
+            let is_hidden = !self.match_hidden && (next_hidden & bit) != 0;
+            let was_hidden = !self.match_hidden && (prev_hidden & bit) != 0;
 
-            let old_pattern = old_query
-                .get(&column.name)
-                .map(|s| &**s)
-                .unwrap_or_else(|| {
-                    options
-                        .contains(ColumnOptions::OrUseDefault)
-                        .then(|| {
-                            let name = self.query.primary_column_name()?;
-                            old_query.get(name).map(|s| &**s)
-                        })
-                        .flatten()
-                        .unwrap_or_default()
-                });
+            let pattern = if is_hidden {
+                ""
+            } else {
+                self.query
+                    .get(&column.name)
+                    .map(|s| &**s)
+                    .unwrap_or_else(|| {
+                        options
+                            .contains(ColumnOptions::OrUseDefault)
+                            .then(|| self.query.primary_column_query())
+                            .flatten()
+                            .unwrap_or_default()
+                    })
+            };
+
+            let old_pattern = if was_hidden {
+                ""
+            } else {
+                old_query
+                    .get(&column.name)
+                    .map(|s| &**s)
+                    .unwrap_or_else(|| {
+                        options
+                            .contains(ColumnOptions::OrUseDefault)
+                            .then(|| {
+                                let name = self.query.primary_column_name()?;
+                                old_query.get(name).map(|s| &**s)
+                            })
+                            .flatten()
+                            .unwrap_or_default()
+                    })
+            };
 
             // Fastlane: most columns will remain unchanged after each edit.
             if pattern == old_pattern {
                 continue;
             }
 
-            let is_append = pattern.starts_with(old_pattern);
+            let is_append = !was_hidden && !is_hidden && pattern.starts_with(old_pattern);
 
             self.nucleo.pattern.reparse(
                 i,
@@ -527,6 +553,10 @@ where
             .iter()
             .enumerate()
             .find(|(_, c)| column == &*c.name)?;
+
+        if !self.match_hidden && i < 64 && (self.hidden_mask & (1u64 << i)) != 0 {
+            return None;
+        }
 
         let query = self.query.get(column).map(|s| &**s).or_else(|| {
             self.column_options[i]
@@ -672,5 +702,50 @@ mod tests {
         while new_snapshot(&mut worker.nucleo).1.running {}
         let (_, status) = new_snapshot(&mut worker.nucleo);
         assert_eq!(status.matched_count, 1);
+    }
+
+    #[test]
+    fn test_worker_match_hidden_toggle() {
+        let columns = [
+            Column::new("name", |item: &(&str, &str), _: &()| item.0.into()),
+            Column::new("desc", |item: &(&str, &str), _: &()| item.1.into()),
+        ];
+        let mut worker = Worker::new(columns, 0);
+        worker.set_column_options(0, ColumnOptions::Optional);
+        worker.set_column_options(1, ColumnOptions::Optional | ColumnOptions::OrUseDefault);
+
+        let inj = worker.injector();
+        let _ = inj.push(("spotlight-macos", "floating panel"));
+        let _ = inj.push(("everforest", "calm earthy aesthetic"));
+        drop(inj);
+
+        let mut hidden = crate::collections::HiddenColumns::new_with_size(2);
+        hidden.set(1);
+
+        // With match_hidden = false (default), hidden desc column is not matched.
+        worker.find_with_hidden("mac", &hidden);
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        assert_eq!(new_snapshot(&mut worker.nucleo).1.matched_count, 1);
+
+        // Unhiding desc with the same query rescores and includes everforest.
+        hidden.unset(1);
+        worker.find_with_hidden("mac", &hidden);
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        assert_eq!(new_snapshot(&mut worker.nucleo).1.matched_count, 2);
+
+        // Re-hiding desc excludes everforest again.
+        hidden.set(1);
+        worker.find_with_hidden("mac", &hidden);
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        assert_eq!(new_snapshot(&mut worker.nucleo).1.matched_count, 1);
+
+        // With match_hidden = true, hidden desc column matches.
+        let mut config = MatcherConfig::default();
+        config.match_hidden = true;
+        worker.set_config(config);
+        worker.find_with_hidden("", &hidden);
+        worker.find_with_hidden("mac", &hidden);
+        while new_snapshot(&mut worker.nucleo).1.running {}
+        assert_eq!(new_snapshot(&mut worker.nucleo).1.matched_count, 2);
     }
 }

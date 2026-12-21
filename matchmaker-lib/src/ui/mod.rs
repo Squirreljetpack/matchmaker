@@ -376,7 +376,8 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
 impl<T: SSS, D: 'static> PickerUI<T, D> {
     pub fn update(&mut self) {
         if self.filtering {
-            self.worker.find(&self.query.input());
+            self.worker
+                .find_with_hidden(&self.query.input(), self.results.hidden_cols());
         }
 
         let active_column = self.active_column_index();

@@ -81,6 +81,12 @@ impl HiddenColumns {
 
     /// Returns the raw 64-bit visibility bitfield (`1` = hidden, `0` = visible).
     #[inline]
+    pub fn bits(&self) -> u64 {
+        self.mask
+    }
+
+    /// Returns a per-column visibility vector (`true` = hidden, `false` = visible).
+    #[inline]
     pub fn mask(&self) -> Vec<bool> {
         (0..self.len)
             .map(|i| (self.mask & (1u64 << i)) != 0)

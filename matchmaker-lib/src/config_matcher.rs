@@ -24,6 +24,8 @@ pub struct MatcherConfig {
     pub case_matching: CaseMatching,
     /// Whether latin characters are normalized to ASCII while matching.
     pub normalize: bool,
+    /// Whether hidden columns participate in matching.
+    pub match_hidden: bool,
 }
 
 impl Default for MatcherConfig {
@@ -33,6 +35,7 @@ impl Default for MatcherConfig {
             specific: SpecificMatcherConfig::Nucleo(nucleo::Config::DEFAULT),
             case_matching: CaseMatching::Smart,
             normalize: true,
+            match_hidden: false,
         }
     }
 }
@@ -114,6 +117,7 @@ impl From<CaseMatchingHelper> for CaseMatching {
 struct NucleoHelper {
     normalize: bool,
     case_matching: CaseMatchingHelper,
+    match_hidden: bool,
     prefer_prefix: bool,
     match_paths: bool,
 }
@@ -123,6 +127,7 @@ impl Default for NucleoHelper {
         Self {
             normalize: true,
             case_matching: CaseMatchingHelper::default(),
+            match_hidden: false,
             prefer_prefix: nucleo::Config::DEFAULT.prefer_prefix,
             match_paths: false,
         }
@@ -130,22 +135,33 @@ impl Default for NucleoHelper {
 }
 
 impl NucleoHelper {
-    fn from_parts(c: &nucleo::Config, case_matching: CaseMatching, normalize: bool) -> Self {
+    fn from_parts(
+        c: &nucleo::Config,
+        case_matching: CaseMatching,
+        normalize: bool,
+        match_hidden: bool,
+    ) -> Self {
         Self {
             normalize,
             case_matching: case_matching.into(),
+            match_hidden,
             prefer_prefix: c.prefer_prefix,
             match_paths: false,
         }
     }
 
-    fn into_parts(self) -> (nucleo::Config, CaseMatching, bool) {
+    fn into_parts(self) -> (nucleo::Config, CaseMatching, bool, bool) {
         let mut cfg = nucleo::Config::DEFAULT;
         if self.match_paths {
             cfg.set_match_paths();
         }
         cfg.prefer_prefix = self.prefer_prefix;
-        (cfg, self.case_matching.into(), self.normalize)
+        (
+            cfg,
+            self.case_matching.into(),
+            self.normalize,
+            self.match_hidden,
+        )
     }
 }
 
@@ -168,6 +184,7 @@ struct FrizbeeScoringDef {
 struct FrizbeeHelper {
     normalize: bool,
     case_matching: CaseMatchingHelper,
+    match_hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_typos: Option<u16>,
     #[serde(flatten, with = "FrizbeeScoringDef")]
@@ -180,6 +197,7 @@ impl Default for FrizbeeHelper {
         Self {
             normalize: true,
             case_matching: CaseMatchingHelper::default(),
+            match_hidden: false,
             max_typos: default_cfg.max_typos,
             scoring: default_cfg.scoring,
         }
@@ -191,16 +209,18 @@ impl FrizbeeHelper {
         c: &nucleo::frizbee::Config,
         case_matching: CaseMatching,
         normalize: bool,
+        match_hidden: bool,
     ) -> Self {
         Self {
             normalize,
             case_matching: case_matching.into(),
+            match_hidden,
             max_typos: c.max_typos,
             scoring: c.scoring.clone(),
         }
     }
 
-    fn into_parts(self) -> (nucleo::frizbee::Config, CaseMatching, bool) {
+    fn into_parts(self) -> (nucleo::frizbee::Config, CaseMatching, bool, bool) {
         (
             nucleo::frizbee::Config {
                 max_typos: self.max_typos,
@@ -208,6 +228,7 @@ impl FrizbeeHelper {
             },
             self.case_matching.into(),
             self.normalize,
+            self.match_hidden,
         )
     }
 }
@@ -232,14 +253,24 @@ impl Serialize for MatcherConfig {
         S: Serializer,
     {
         match &self.specific {
-            SpecificMatcherConfig::Nucleo(cfg) => TaggedMatcherHelper::Nucleo(
-                NucleoHelper::from_parts(cfg, self.case_matching, self.normalize),
-            )
-            .serialize(serializer),
-            SpecificMatcherConfig::Frizbee(cfg) => TaggedMatcherHelper::Frizbee(
-                FrizbeeHelper::from_parts(cfg, self.case_matching, self.normalize),
-            )
-            .serialize(serializer),
+            SpecificMatcherConfig::Nucleo(cfg) => {
+                TaggedMatcherHelper::Nucleo(NucleoHelper::from_parts(
+                    cfg,
+                    self.case_matching,
+                    self.normalize,
+                    self.match_hidden,
+                ))
+                .serialize(serializer)
+            }
+            SpecificMatcherConfig::Frizbee(cfg) => {
+                TaggedMatcherHelper::Frizbee(FrizbeeHelper::from_parts(
+                    cfg,
+                    self.case_matching,
+                    self.normalize,
+                    self.match_hidden,
+                ))
+                .serialize(serializer)
+            }
         }
     }
 }
@@ -249,25 +280,27 @@ impl<'de> Deserialize<'de> for MatcherConfig {
     where
         D: Deserializer<'de>,
     {
-        let (backend, specific, case_matching, normalize) =
+        let (backend, specific, case_matching, normalize, match_hidden) =
             match MatcherHelperDe::deserialize(deserializer)? {
                 MatcherHelperDe::Tagged(TaggedMatcherHelper::Nucleo(h))
                 | MatcherHelperDe::DefaultNucleo(h) => {
-                    let (cfg, case_matching, normalize) = h.into_parts();
+                    let (cfg, case_matching, normalize, match_hidden) = h.into_parts();
                     (
                         MatcherBackendKind::Nucleo,
                         SpecificMatcherConfig::Nucleo(cfg),
                         case_matching,
                         normalize,
+                        match_hidden,
                     )
                 }
                 MatcherHelperDe::Tagged(TaggedMatcherHelper::Frizbee(h)) => {
-                    let (cfg, case_matching, normalize) = h.into_parts();
+                    let (cfg, case_matching, normalize, match_hidden) = h.into_parts();
                     (
                         MatcherBackendKind::Frizbee,
                         SpecificMatcherConfig::Frizbee(cfg),
                         case_matching,
                         normalize,
+                        match_hidden,
                     )
                 }
             };
@@ -276,6 +309,7 @@ impl<'de> Deserialize<'de> for MatcherConfig {
             specific,
             case_matching,
             normalize,
+            match_hidden,
         })
     }
 }

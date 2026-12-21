@@ -297,7 +297,7 @@ where
 
         // Same update pipeline as the main picker: find -> active column -> table.
         if self.query_dirty {
-            worker.find(&self.query.input());
+            worker.find_with_hidden(&self.query.input(), self.results.hidden_cols());
             self.query_dirty = false;
         }
         let cursor_byte = self.query.byte_index(self.query.cursor() as usize);

@@ -1011,6 +1011,17 @@ impl Default for HelpDisplayConfig {
     }
 }
 
+impl HelpDisplayConfig {
+    /// Consistent helper for consumers to use in `F1` pages.
+    pub fn heading_style(&self) -> Style {
+        let mut style = Style::default().add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
+        if let Some(colors) = &self.colors {
+            style = style.fg(colors.section);
+        }
+        style
+    }
+}
+
 /// Help coloring
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HelpColorConfig {

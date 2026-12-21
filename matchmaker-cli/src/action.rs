@@ -17,7 +17,9 @@ use matchmaker::{
 use matchmaker_partial::{Apply, Set};
 
 use crate::config::SortSetting;
-use crate::sort::{SortMode, apply_sort, expand_maybe_column, handle_sort_reverse};
+use crate::sort::{
+    SortMode, apply_sort, expand_maybe_column, handle_sort_reverse, sync_no_custom_sort_reverse,
+};
 
 pub type MMState<'a> = matchmaker::render::MMState<'a, String, ConfigPreprocessedData>;
 
@@ -49,7 +51,8 @@ pub enum MMAction {
     Sort(Option<usize>),
     /// Numeric sort.
     SortNumeric(Option<usize>),
-    /// Reverse the non-match scoring function used in sorting. This is not the same as reversing the sort direction.
+    /// Reverse the active column sort (ascending/descending), or item tie order
+    /// without a custom sort (ignored at stability 0); omitted toggles.
     SortReverse(Option<bool>),
     /// Set a threshold for result sorting (Empty/u32::MAX to ignore match scoring)
     SortThreshold(Option<u32>),
@@ -308,13 +311,15 @@ pub fn action_handler(
             apply_sort(state, ranges_fn, n, SortMode::Numeric, sort);
         }
         MMAction::SortReverse(dir) => {
-            handle_sort_reverse(state, dir, sort);
+            handle_sort_reverse(state, dir, sort, ranges_fn);
         }
         MMAction::SortThreshold(threshold) => {
-            state
-                .picker_ui
-                .worker
-                .set_stability(threshold.unwrap_or(u32::MAX));
+            let worker = &mut state.picker_ui.worker;
+            worker.nucleo.set_stability(threshold.unwrap_or(u32::MAX));
+            if sort.mode == SortMode::None {
+                sync_no_custom_sort_reverse(worker, sort.reverse);
+            }
+            worker.nucleo.resort();
         }
 
         // binds

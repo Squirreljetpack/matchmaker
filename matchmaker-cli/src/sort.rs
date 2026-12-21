@@ -2,7 +2,7 @@ use std::{cmp::Ordering, sync::Arc};
 
 use atoi::FromRadix10;
 use cba::wbog;
-use matchmaker::config_mm::{ConfigMatchmaker, RangesFactory};
+use matchmaker::config_mm::{ConfigMatchmaker, RangesFactory, RangesFn};
 use serde::{Deserialize, Serialize};
 
 use crate::action::MMState;
@@ -28,6 +28,33 @@ impl SortMode {
             SortMode::Numeric => compare_numeric(a, b),
         }
     }
+}
+
+/// Synchronize nucleo's reverse-items flag for the no-custom-sort paths.
+/// Reversal is ignored at stability 0 so fuzzy score/length ordering stays
+/// untouched.
+pub(crate) fn sync_no_custom_sort_reverse<T: matchmaker::SSS, D>(
+    worker: &mut matchmaker::nucleo::Worker<T, D>,
+    reverse: bool,
+) {
+    let reverse = reverse && worker.get_stability() != 0;
+    worker.reverse_items(reverse);
+}
+
+/// Build nucleo's custom comparator for `mode`, oriented according to
+/// `reverse`. Reversal lives in the comparator so score ranking, score buckets,
+/// and index fallbacks retain their normal ordering.
+fn make_sort_fn(mode: SortMode, reverse: bool, lookup: RangesFn<String>) -> StringSortFn {
+    Arc::new(move |(_ia, a): (u32, &String), (_ib, b): (u32, &String)| {
+        let sub_a: &str = &lookup(a);
+        let sub_b: &str = &lookup(b);
+        let ordering = mode.compare(sub_a, sub_b);
+        if reverse {
+            ordering == Ordering::Greater
+        } else {
+            ordering == Ordering::Less
+        }
+    })
 }
 
 /// Compare two values by the numbers they contain: the first numeric segment
@@ -131,38 +158,53 @@ pub fn apply_sort(
     };
 
     if sort.mode == mode && sort.column.as_str() == column_name.as_ref() {
-        state.picker_ui.worker.nucleo.sort_with(None);
-        state.picker_ui.worker.nucleo.set_stability(*sort.threshold);
-        state.picker_ui.worker.nucleo.resort();
+        let worker = &mut state.picker_ui.worker;
+        worker.nucleo.sort_with(None);
+        worker.nucleo.set_stability(*sort.threshold);
+        sync_no_custom_sort_reverse(worker, sort.reverse);
+        worker.nucleo.resort();
         sort.mode = SortMode::None;
     } else {
-        let lookup = ranges_fn(n);
-        let lookup_for_closure = lookup.clone();
-        let sort_fn: StringSortFn =
-            Arc::new(move |(_ia, a): (u32, &String), (_ib, b): (u32, &String)| {
-                let sub_a: &str = &lookup_for_closure(a);
-                let sub_b: &str = &lookup_for_closure(b);
-                mode.compare(sub_a, sub_b) == Ordering::Less
-            });
-
-        state.picker_ui.worker.nucleo.sort_with(Some(sort_fn));
-        state.picker_ui.worker.nucleo.set_stability(u32::MAX);
+        let sort_fn = make_sort_fn(mode, sort.reverse, ranges_fn(n));
+        let worker = &mut state.picker_ui.worker;
+        worker.reverse_items(false);
+        worker.nucleo.sort_with(Some(sort_fn));
+        worker.nucleo.set_stability(u32::MAX);
         state.worker_resort();
         sort.mode = mode;
         sort.column = column_name.to_string();
     }
 }
 
-/// Reverse the current sort direction, or set it explicitly when `dir` is given.
-pub fn handle_sort_reverse(state: &mut MMState<'_>, dir: Option<bool>, sort: &mut SortSetting) {
+/// Reverse the active column sort direction, or set it explicitly when `dir`
+/// is given. Without an active column sort, toggles nucleo's reverse-items
+/// flag (ignored at stability 0).
+pub fn handle_sort_reverse(
+    state: &mut MMState<'_>,
+    dir: Option<bool>,
+    sort: &mut SortSetting,
+    ranges_fn: &RangesFactory<String>,
+) {
     let new_dir = match dir {
         Some(b) => b,
         None => !sort.reverse,
     };
     sort.reverse = new_dir;
 
-    state.picker_ui.worker.nucleo.reverse_items(new_dir);
-    state.picker_ui.worker.nucleo.resort();
+    if sort.mode == SortMode::None {
+        let worker = &mut state.picker_ui.worker;
+        sync_no_custom_sort_reverse(worker, sort.reverse);
+        worker.nucleo.resort();
+        return;
+    }
+    let Some(n) = state.picker_ui.worker.get_column_index(&sort.column) else {
+        return;
+    };
+    let sort_fn = make_sort_fn(sort.mode, sort.reverse, ranges_fn(n));
+    let worker = &mut state.picker_ui.worker;
+    worker.reverse_items(false);
+    worker.nucleo.sort_with(Some(sort_fn));
+    state.worker_resort();
 }
 
 /// Apply the configured sort settings to a freshly built matchmaker's worker,
@@ -173,8 +215,8 @@ pub fn init_mm_sort(
     sort: SortSetting,
 ) {
     let worker = &mut mm.worker;
-    worker.reverse_items(sort.reverse);
     worker.set_stability(*sort.threshold);
+    sync_no_custom_sort_reverse(worker, sort.reverse);
 
     if sort.mode != SortMode::None {
         // Resolve the configured column; skip the sort mode entirely when
@@ -183,16 +225,8 @@ pub fn init_mm_sort(
             wbog!("Sort column '{}' not found, skipping sort.", sort.column);
             return;
         };
-        let lookup = ranges_fn(n);
-        let lookup_for_closure = lookup.clone();
-        let mode = sort.mode;
-        let sort_fn: StringSortFn =
-            Arc::new(move |(_ia, a): (u32, &String), (_ib, b): (u32, &String)| {
-                let sub_a: &str = &lookup_for_closure(a);
-                let sub_b: &str = &lookup_for_closure(b);
-                mode.compare(sub_a, sub_b) == Ordering::Less
-            });
-
+        let sort_fn = make_sort_fn(sort.mode, sort.reverse, ranges_fn(n));
+        worker.reverse_items(false);
         worker.nucleo.sort_with(Some(sort_fn));
         worker.set_stability(u32::MAX);
     }

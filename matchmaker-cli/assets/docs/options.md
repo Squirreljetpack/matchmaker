@@ -173,7 +173,7 @@ exact_match_bonus = 16
 
 - `raw`: (bool, alias `r`) Display non-matching items dimmed. (unimplemented)
 - `track`: (bool) Track the current selection when the result list is updated. (unimplemented)
-- `sort.reverse`: (bool) Reverse the order of the input.
+- `sort.reverse`: (bool) Reverse the sort order (no effect when `sort.threshold` is `0`).
 - `sort.mode`: (string) Sort mode: `None` (default), `Lexicographic`, or `Numeric`.
 - `sort.column`: (string) Name of the column to sort by; empty uses the primary column.
 - `sort.threshold`: (number or bool) Similarity threshold within which item order is preserved: `0` always sorts; `true` is `0`; `false` uses the maximum threshold (keep input order). Absolute alias: `t`.

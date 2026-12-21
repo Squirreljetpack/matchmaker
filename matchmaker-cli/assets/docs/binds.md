@@ -253,9 +253,7 @@ Sort the results by one of the columns in the active row.
 | `Sort(n)`             | Sort ascending by the active or given (0-based display) column lexicographically.                 |
 | `SortNumeric(n)`      | Same as `Sort` but compares the numbers in the cell in sequence (`0d0h9m` sorts before `0d1h0m`). |
 | `SortThreshold([n])`  | Set matcher stability to `n`; omitted restores maximum stability.                                 |
-| `SortReverse([bool])` | Reverse the non-match scoring function; omitted toggles the direction\*.                          |
-
-\*: This is not the same as reversing the sort direction.
+| `SortReverse([bool])` | Reverse the sort order; omitted toggles the direction.                                            |
 
 ### Input & Search
 

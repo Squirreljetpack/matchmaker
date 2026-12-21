@@ -1,17 +1,19 @@
 use std::{
+    cell::Cell,
     collections::{HashMap, VecDeque},
     io::Read,
     path::Path,
     process::{Command, Stdio, exit},
     str::FromStr,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use crate::execute::{self, CommandStrategy};
 use crate::{
     action::{ActionContext, MMAction, MMState, action_handler},
     clap::Cli,
-    config::{Config, MatcherConfig, PartialConfig, StartConfig},
+    config::{Config, MatcherConfig, MouseConfig, PartialConfig, StartConfig},
     formatter::format_cli,
     paths::{canonicalize, default_config_path, last_key_path},
     register::MMExt,
@@ -41,9 +43,10 @@ use matchmaker::{
     config_mm::{ConfigInjector, ConfigPreprocessedData, OddEnds},
     event::{EventLoop, RenderSender},
     make_previewer,
-    message::{Event, Interrupt},
+    message::{BindDirective, Event, Interrupt},
     nucleo::{Column, ColumnData, Line, Span, injector::Injector},
     preview::AppendOnly,
+    render::ClickTarget,
     ui::toast,
 };
 use matchmaker_partial::Apply;
@@ -556,6 +559,10 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
                 skip_invalid_lines,
                 on_accept,
             },
+        mouse: MouseConfig {
+            double_click_ms,
+            double_click_action,
+        },
         mut exit,
         mut envs,
         base: _,
@@ -784,6 +791,38 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     mm.register_event_handler(Event::QueryChange | Event::CursorChange, |_, _| {
         toast::clear();
     });
+
+    // a second left click on the same results row within the configured
+    // interval triggers the configured semantic bind (0 or None disables)
+    if double_click_ms > 0
+        && let Some(action) = double_click_action
+    {
+        let bind_tx = bind_tx.clone();
+        let interval = Duration::from_millis(double_click_ms);
+        let last_click = Cell::new(None::<(u16, Instant)>);
+        mm.register_event_handler(Event::Clicked, move |state, _| {
+            let Some(click) = state.click() else {
+                return;
+            };
+            let row = match (&click.button, &click.target) {
+                (crossterm::event::MouseButton::Left, ClickTarget::Results { row }) => *row,
+                _ => {
+                    last_click.set(None);
+                    return;
+                }
+            };
+            let now = Instant::now();
+            let double = last_click
+                .get()
+                .is_some_and(|(last_row, at)| last_row == row && now.duration_since(at) < interval);
+            if double {
+                last_click.set(None);
+                let _ = bind_tx.send(BindDirective::Action(Action::Semantic(action.clone())));
+            } else {
+                last_click.set(Some((row, now)));
+            }
+        });
+    }
 
     // a manual open the layout cannot honour explains itself
     mm.register_event_handler(Event::PreviewDisabled, |state, _| {

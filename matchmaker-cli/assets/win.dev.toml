@@ -5,6 +5,10 @@ max = 120
 
 [ui]
 
+[mouse]
+double_click_ms = 300
+double_click_action = "accept"
+
 [query]
 
 [results]

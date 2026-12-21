@@ -211,6 +211,11 @@ exact_match_bonus = 16
 - `frame`, `f`: [Frame Settings](#frame-settings).
 - `outer_frame`, `of`: [Frame Settings](#frame-settings) drawn around the entire UI.
 
+#### Mouse (`mouse.`)
+
+- `double_click_ms`: (number) Window in milliseconds for a second left click on the same results row to count as a double click. Set to 0 to disable (default 0; 300 in the shipped config).
+- `double_click_action`: (string) Semantic bind name (without `@`) triggered by a double click on a results row. Omit to disable double-click actions (default none; `"accept"` in the shipped config).
+
 #### Query Bar (`query.`, `q`)
 
 - `prompt`: (string) The prompt prefix (default "> ").

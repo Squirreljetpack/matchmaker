@@ -16,6 +16,12 @@ scroll = "Expansive" # Expansive | Aggressive | Lazy | Compact
 # mouse_events = true
 # reverse = false # set this to prevent flipping when using -F
 
+[mouse]
+# Window for a second left click on the same results row to trigger double_click_action (0 disables).
+double_click_ms = 300
+# Semantic bind name triggered by a double click; omit to disable double click.
+double_click_action = "accept"
+
 [query]
 prompt_style.fg = "Gray"
 prompt_style.modifier = "ITALIC"

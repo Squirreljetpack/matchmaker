@@ -22,6 +22,10 @@ pub struct Config {
     #[serde(flatten)]
     pub render: RenderConfig,
 
+    // configure mouse click behavior
+    #[serde(default)]
+    pub mouse: MouseConfig,
+
     #[serde(default)]
     #[serde(alias = "env")]
     #[partial(no_recurse, unwrap)]
@@ -71,6 +75,19 @@ pub struct Config {
 }
 
 // -----------------------
+
+/// Mouse click settings.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[partial(path, derive(Debug, Clone, PartialEq, Deserialize, Serialize))]
+pub struct MouseConfig {
+    /// Milliseconds within which a second left click on the same results row
+    /// counts as a double click. Set to 0 to disable.
+    pub double_click_ms: u64,
+    /// Semantic bind name (without `@`) triggered by a double click on a
+    /// results row. `None` disables double click actions.
+    pub double_click_action: Option<String>,
+}
 
 /// Settings unrelated to event loop/picker_ui.
 ///

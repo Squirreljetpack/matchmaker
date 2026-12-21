@@ -40,7 +40,7 @@ target={3}
 
 # Extract sanitized ID for caching
 target_id=${target%%\?*}
-tmp_icon="/tmp/mm_pref_$(echo "$target_id" | tr '*./' '___').png"
+tmp_icon="/tmp/mm_pref_$(echo "$target_id" | tr '*./:' '____').png"
 render_tool="$(dirname -- "$MM_OVERRIDE")"/render_symbol
 
 if ! [[ -f "$tmp_icon" ]]; then
@@ -61,30 +61,7 @@ if ! [[ -f "$tmp_icon" ]]; then
 
     # Case B: System Extension (modern)
     else
-        bundle_id=${target_id%%\**}
-        personality=${target_id#*\*}
-        [[ "$personality" == "$target_id" ]] && personality=""
-
-        bundle_path=$(mdfind "kMDItemCFBundleIdentifier == '$bundle_id'" | head -n 1)
-        if [[ -n "$bundle_path" ]]; then
-            pl_data=$(plutil -p "$bundle_path/Contents/Info.plist")
-
-            # 1. Personality-specific UTI
-            if [[ -n "$personality" ]]; then
-                uti=$(echo "$pl_data" | awk -v p="$personality" -F'"' '
-                    /{/ { b_uti=""; found=0 }
-                    /sidebar-iconUTTypeIdentifier/ { b_uti=$4 }
-                    $0 ~ p { found=1 }
-                    /}/ { if (found && b_uti) { print b_uti; exit } }
-                ')
-            fi
-
-            # 2. Bundle root UTI or Direct Symbol name
-            [[ -z "$uti" ]] && uti=$(echo "$pl_data" | awk -F'"' '/sidebar-iconUTTypeIdentifier|ISTypeIdentifier/ {print $4; exit}')
-
-            # Render if identifier found
-            [[ -n "$uti" ]] && "$render_tool" "$uti" "$tmp_icon" >/dev/null 2>&1
-        fi
+        "$render_tool" "$target_id" "$tmp_icon" >/dev/null 2>&1
     fi
 fi
 
@@ -194,19 +171,6 @@ fi
 )'''
 
 "alt-s" = '''RunPreview(
-target={target}
-target_id="${target%%\?*}"
-bundle_id="${target_id%%\**}"
-bundle_path=$(mdfind "kMDItemCFBundleIdentifier == '$bundle_id'" | head -n 1)
-
-if [[ -n "$bundle_path" ]]; then
-    pl_data=$(plutil -p "$bundle_path/Contents/Info.plist")
-    uti=$(echo "$pl_data" | awk -F'"' '/sidebar-iconUTTypeIdentifier|ISTypeIdentifier/ {print $4; exit}')
-    symbol=$(echo "$pl_data" | awk -F'"' '/ISSymbolName/ {print $4; exit}')
-    echo "Bundle: $bundle_id"
-    echo "UTI:    ${uti:-none}"
-    echo "Symbol: ${symbol:-none}"
-else
-    echo "Bundle not found for $bundle_id"
-fi
+render_tool="$(dirname -- "$MM_OVERRIDE")"/render_symbol
+"$render_tool" --inspect {target}
 )'''

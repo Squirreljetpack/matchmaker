@@ -11,7 +11,7 @@ mm -o macos/services
 ```
 
 Requirements: macOS Tahoe for `prefpanes`, plus the built-in `defaults`,
-`plutil`, `sips`, `mdfind`, `osascript`, and `open`; the folder includes an
+`plutil`, `sips`, `osascript`, and `open`; the folder includes an
 arm64 `render_symbol` helper, rebuilt from `render_symbol.swift` for another
 architecture. `services` needs `launchctl`, and `$EDITOR` edits plists.
 

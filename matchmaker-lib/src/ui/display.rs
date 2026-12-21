@@ -84,10 +84,8 @@ impl DisplayUI {
     }
 
     pub fn update_width(&mut self, width: u16) {
-        let border_w = self.config.frame.width();
-        let new_w = width.saturating_sub(border_w);
-        if self.width != new_w {
-            self.width = new_w;
+        if self.width != width {
+            self.width = width;
             self.dirty = true;
             self.update_table();
         }
@@ -127,8 +125,8 @@ impl DisplayUI {
 
         if !self.text.is_empty() {
             if self.is_single_column() {
-                let (text, _) =
-                    wrap_text(self.text[0].clone(), if use_wrap { self.width } else { 0 });
+                let wrap_w = if use_wrap { self.single_col_width() } else { 0 };
+                let (text, _) = wrap_text(self.text[0].clone(), wrap_w);
                 let row_height = text.height() as u16;
                 text_rows.push(vec![text]);
                 text_heights.push(row_height);
@@ -254,6 +252,17 @@ impl DisplayUI {
         }
     }
 
+    fn right_offset(&self) -> u16 {
+        let frame = self.frame();
+        frame.width().saturating_sub(frame.left())
+    }
+
+    fn single_col_width(&self) -> u16 {
+        let left = self.left_offset(self.cached_result_widths.0);
+        let right = self.right_offset();
+        self.width.saturating_sub(left.saturating_add(right))
+    }
+
     pub fn make_display(
         &mut self,
         result_widths: ResultWidths,
@@ -369,7 +378,7 @@ impl DisplayUI {
         let border_top = frame.top();
         let border_bottom = frame.height().saturating_sub(border_top);
         let top = border_top + if self.reverse { lines_height } else { 0 };
-        let right = frame.width().saturating_sub(left);
+        let right = self.right_offset();
         let bottom = border_bottom + if !self.reverse { lines_height } else { 0 };
 
         let block = ratatui::widgets::Block::default().padding(ratatui::widgets::Padding {
@@ -379,9 +388,15 @@ impl DisplayUI {
             bottom,
         });
 
-        Paragraph::new(self.text[0].clone())
-            .block(block)
-            .style(self.config.style)
+        let content_row_idx = if self.reverse { self.lines.len() } else { 0 };
+        let text = self
+            .table
+            .get(content_row_idx)
+            .and_then(|row| row.first())
+            .cloned()
+            .unwrap_or_else(|| self.text[0].clone());
+
+        Paragraph::new(text).block(block).style(self.config.style)
     }
 
     /// Resolves a relative (x, y) position to an interactive action if one was defined.
@@ -440,8 +455,8 @@ impl DisplayUI {
         };
         let is_content_row = Some(Y) == content_row_idx;
         let X = if is_content_row && self.is_single_column() {
-            let col_w = if self.config.wrap && self.width > 0 {
-                self.width
+            let col_w = if self.config.wrap {
+                self.single_col_width()
             } else {
                 0
             };

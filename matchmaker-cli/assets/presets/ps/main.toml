@@ -4,6 +4,9 @@
 ansi = false
 trim = true
 
+[matcher.sort]
+reverse = true
+
 [start]
 command = "ps -eo pgid,pid,user,%cpu,vsz,rss,etime,stat,command"
 # command = "ps -eo pid,user,stat,comm"

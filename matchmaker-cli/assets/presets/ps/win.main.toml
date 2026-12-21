@@ -4,6 +4,9 @@
 ansi = false
 trim = true
 
+[matcher.sort]
+reverse = true
+
 [start]
 # The populator, the second tab and the binds below are PowerShell; pin the
 # dialect so the shell heuristic (PSModulePath → pwsh/powershell, else cmd.exe)

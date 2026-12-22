@@ -207,6 +207,7 @@ exact_match_bonus = 16
 - `r`, `reverse`: (bool or null) Flip the vertical layout direction; null leaves auto-detection. Frames opt into vertical border and padding mirroring with `ui_reverse = true`.
 - `tick_rate`: (number) Refresh rate of the UI (default 60).
 - `mouse_events`: (bool) Toggle mouse events (default true).
+- `mouse_horizontal_scroll`: (bool) Enable horizontal mouse wheel scrolling on results (default false).
 - `mouse_scroll_debounce_ms`: (number) Debounce mouse scroll events in milliseconds. Set to 0 to disable debouncing.
 - `frame`, `f`: [Frame Settings](#frame-settings).
 - `outer_frame`, `of`: [Frame Settings](#frame-settings) drawn around the entire UI.

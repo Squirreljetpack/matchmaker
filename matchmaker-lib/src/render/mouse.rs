@@ -162,9 +162,10 @@ fn handle_mouse_scroll<T: SSS, D: 'static>(
                     p.scroll(true, if left { -1 } else { 1 });
                     state.insert(Event::PreviewScrolled);
                 }
-            } else if !left
-                || state.picker_ui.results.hscroll > 0
-                || !state.picker_ui.query.is_empty()
+            } else if state.ui.config.mouse_horizontal_scroll
+                && (!left
+                    || state.picker_ui.results.hscroll > 0
+                    || !state.picker_ui.query.is_empty())
             {
                 state
                     .picker_ui

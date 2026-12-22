@@ -14,6 +14,7 @@ scroll = "Expansive" # Expansive | Aggressive | Lazy | Compact
 [ui]
 # tick_rate = 60
 # mouse_events = true
+# mouse_horizontal_scroll = true
 # reverse = false # set this to prevent flipping when using -F
 
 [mouse]

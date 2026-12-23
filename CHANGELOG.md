@@ -1,3 +1,24 @@
+## [0.3.2] - 2026-12-23
+
+### 🚀 Features
+
+- *(matcher)* Refactor smart casing policy
+- *(tui)* Emit OSC 11/111 from ui.outer_frame background when fullscreen
+- *(matcher)* Skip hidden columns unless match_hidden is enabled
+- *(lib)* Help config heading style helper
+- *(presets)* Reverse ps sort direction
+- *(cli)* Support sort.reverse for tie order and custom sorts
+- *(cli)* Trigger semantic bind on results double-click
+- Reload index as a mode tag
+- No mouse hscroll by default
+
+### 🐛 Bug Fixes
+
+- *(ps)* Confirm only multi-row kills on Windows
+- *(display)* Wrap single-column full-width row with indent-adjusted width
+- *(event)* Restore unix signal handlers on event loop exit
+- *(presets)* Resolve all macOS prefpanes preview icons via IconServices
+
 ## [0.3.1] - 2026-12-19
 
 ### 🚀 Features

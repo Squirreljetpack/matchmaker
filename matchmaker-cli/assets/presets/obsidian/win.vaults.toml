@@ -96,6 +96,10 @@ foreach ($p in $args) { $argv += @('-p', $p) }
 fs :rg '^#{1,6} ' --filtering --rebase --no-fixed-strings --opener 'ob-open' --query '% ' @argv
 } {+file})''',
 ]
+"ctrl-f" = [
+    "#find",
+    '''BecomeOrResume(ob-files {+file})''',
+]
 
 "@open" = '''ExecuteSilent(& {
 foreach ($p in $args) { Start-Process $p }

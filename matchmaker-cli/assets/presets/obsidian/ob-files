@@ -6,18 +6,44 @@ if ! command -v fs >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ -t 0 ] ; then
-  ob-vaults -g "$@"
-else
-  cat
-fi |
-while read -r line; do
-  fs -i -t .md --list --format '{=}\t{-1.}' "$line" .
-done |
-fs :custom  --opener ob-open \
+list_only=false
+if [ "${1:-}" = "-l" ]; then
+  list_only=true
+  shift
+fi
+
+resolve_vaults() {
+  if [ "$#" -eq 0 ]; then
+    ob-vaults -g
+    return
+  fi
+  for arg in "$@"; do
+    if [ -d "$arg" ]; then
+      printf '%s\n' "$arg"
+    else
+      ob-vaults -g "$arg"
+    fi
+  done
+}
+
+list_files() {
+  resolve_vaults "$@" | while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    fs -i -t .md --list --format '{=}\t{-1.}' "$line" .
+  done
+}
+
+if [ "$list_only" = true ]; then
+  list_files "$@"
+  exit
+fi
+
+exec fs :custom --opener ob-open \
+  --watch=true \
   --tail-sep '	' \
   --transform '
         local path, tail = ...
         local display = (tail and tail ~= "") and ("/" .. path):match("^.-/" ..
         tail:gsub("%W", "%%%1") .. "/(.*)") or path
-        return path, display:gsub("^/+", ""):gsub("%.md$", ""), tail'
+        return path, display:gsub("^/+", ""):gsub("%.md$", ""), tail' \
+  -- "$0" -l "$@"

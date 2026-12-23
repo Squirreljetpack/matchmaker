@@ -42,7 +42,7 @@ FS_OPTS='opener=ob-open' fs
 ]
 "ctrl-f" = [
     "#find",
-    '''BecomeOrResume(printf '%s\n' {+file} | ob-files)''',
+    '''BecomeOrResume(ob-files {+file})''',
 ]
 
 "@open" = "ExecuteSilent(eval $OPENcmd {+file})"

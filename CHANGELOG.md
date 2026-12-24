@@ -1,3 +1,15 @@
+## [0.3.3] - 2026-12-24
+
+### 🚀 Features
+
+- *(preview)* Unify PreviewBuffer with isize line_limit and windowed reads
+- *(presets)* Drive ob-files fs :custom via command
+
+### 🐛 Bug Fixes
+
+- *(tui)* Reject zero terminal dimensions in full_size
+- *(cli)* Restore direct nucleo reverse_items for sort.reverse
+
 ## [0.3.2] - 2026-12-23
 
 ### 🚀 Features

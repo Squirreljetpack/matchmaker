@@ -956,6 +956,10 @@ pub struct PreviewerConfig {
 
     /// Extra arguments passed to preview commands.
     pub command_args: Vec<OsString>,
+
+    /// Maximum number of lines kept from the preview output (`0` = unlimited,
+    /// positive = keep first `n`, negative = keep last `n`).
+    pub line_limit: isize,
 }
 
 impl Default for PreviewerConfig {
@@ -973,6 +977,7 @@ impl Default for PreviewerConfig {
             images: true,
 
             command_args: Default::default(),
+            line_limit: 0,
         }
     }
 }

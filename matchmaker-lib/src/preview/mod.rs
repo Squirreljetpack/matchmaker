@@ -5,11 +5,12 @@ mod image_header;
 pub mod previewer;
 mod pty;
 mod view;
-pub use view::{Override, Preview};
 
 // -------------- APPENDONLY
 use arc_swap::ArcSwap;
 use std::sync::Arc;
+
+pub use view::{Override, Preview, PreviewBuffer, PreviewLinesRef};
 
 /// Append-only Vec supporting concurrent writes
 #[derive(Debug, Clone)]

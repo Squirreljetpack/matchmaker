@@ -351,6 +351,7 @@ The toast log is drawn at the outer edge of the UI (below the footer in the defa
   - `combine_keys`: (bool) Combine multiple keys triggering the same action into a comma-separated list (default true).
 - `cache`: (number) Reserved for future use.
 - `command_args`: ([string]) Extra arguments reserved for preview commands (currently unused).
+- `line_limit`: (number) Maximum number of preview output lines to keep (default `0` for unlimited). Positive `n` keeps the first `n` lines and stops reading the preview command once full; negative `-n` keeps the last `n` lines.
 
 ### Pager & Markdown (`pager.toml`)
 

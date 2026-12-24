@@ -31,8 +31,15 @@ Previewer:
 
 - Dynamic handler listens to QueryChange Event
 - Recieve PreviewerMessage, emitted from a dynamic handler
-- Spawn a process to read the stdout of the specified command into the message
+- Spawn a process to read the stdout of the specified command into a shared `PreviewBuffer`
 - Cleanup processes on access
+
+Preview:
+
+- `PreviewBuffer` (writer, owned by the previewer) and `Preview` (reader, handed to the UI) share `Arc<RwLock<PreviewContent>>`: a `VecDeque<Line>` of terminated lines, the trailing unfinished line, an `Override` (text or image, which can coexist with buffered lines), a signed `limit: isize` (`0` unlimited, `> 0` head cap, `< 0` tail ring), an evicted-line counter, and a content `epoch` incremented on resets/overrides.
+- `PreviewBuffer::begin()` bumps the cancellation `generation` under the write lock and returns a generation-pinned `PreviewBuffer` handle; every write on a pinned handle checks its generation inside the write lock (so a superseded worker cannot overwrite newer output) and `finish()` emits `Event::PreviewFinished` iff still current. `PreviewUI` tracks `epoch` atomically under the read lock so `delay_clear_ms` holds do not reset scroll prematurely.
+- Positive `limit` stops the reader once the head is full; negative `limit` evicts from the front and reports evictions so the UI adjusts its scroll offset to keep the shown content pinned.
+- `PreviewUI` reads a window through `Preview::with_lines` without cloning the whole buffer, and `PreviewBuffer::notify` coalesces wakeups with a `dirty` flag (`Event::Tick`), cleared by `PreviewUI::make_preview` before it takes its snapshot.
 
 ### Dynamic handlers
 

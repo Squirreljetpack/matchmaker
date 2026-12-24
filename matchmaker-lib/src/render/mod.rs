@@ -1374,7 +1374,7 @@ mod test {
             RenderConfig, ShowCondition, Side, StringOrVec,
         },
         nucleo::Worker,
-        preview::{AppendOnly, Override, Preview},
+        preview::PreviewBuffer,
         utils::Percentage,
     };
     use ratatui::{
@@ -1383,8 +1383,6 @@ mod test {
         text::Text,
         widgets::{BorderType, Borders},
     };
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::{Arc, Mutex};
 
     pub(super) fn rect(width: u16, height: u16) -> Rect {
         Rect {
@@ -1419,7 +1417,8 @@ mod test {
     }
 
     fn test_preview() -> PreviewUI {
-        let override_ = Arc::new(Mutex::new(Override::Text(Text::raw("preview"))));
+        let buffer = PreviewBuffer::new();
+        buffer.set_text(Text::raw("preview"));
         let config = PreviewConfig {
             show: ShowCondition::Bool(true),
             layout: vec![PreviewSetting {
@@ -1433,16 +1432,7 @@ mod test {
             }],
             ..Default::default()
         };
-        PreviewUI::new(
-            Preview::new(
-                AppendOnly::new(),
-                Default::default(),
-                override_,
-                Arc::new(AtomicUsize::new(0)),
-            ),
-            config,
-            [80, 24],
-        )
+        PreviewUI::new(buffer.view(), config, [80, 24])
     }
 
     #[test]

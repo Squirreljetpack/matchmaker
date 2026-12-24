@@ -2,7 +2,6 @@ use cba::_info;
 use log::error;
 use ratatui::{
     layout::Rect,
-    text::Line,
     widgets::{Paragraph, Wrap},
 };
 
@@ -20,8 +19,8 @@ use crate::{
     config::{
         FrameSetting, PreviewConfig, PreviewInitialSetting, PreviewSetting, ShowCondition, Side,
     },
-    preview::Preview,
-    utils::text::{trim_text_lines, wrapped_line_height},
+    preview::{Preview, PreviewLinesRef},
+    utils::text::wrapped_line_height,
 };
 
 /// Whether the `show` condition allows the preview at this ui size. Whether
@@ -61,6 +60,8 @@ pub struct PreviewUI {
     pub(super) attained_target: bool,
     pub jump: (bool, usize), // end, initial
     pub last_count: usize,
+    pub last_epoch: u64,
+    pub last_evicted: u64,
 
     #[cfg(feature = "image")]
     image: Option<ImageState>,
@@ -95,6 +96,8 @@ impl PreviewUI {
 
         let show = show_allowed(config.show, active.side, [ui_width, ui_height]);
 
+        let (last_epoch, last_evicted) = view.with_lines(|lines| (lines.epoch(), lines.evicted()));
+
         let mut ret = Self {
             view,
             #[cfg(feature = "partial")]
@@ -107,6 +110,8 @@ impl PreviewUI {
             target: None,
             attained_target: false,
             last_count: 0,
+            last_epoch,
+            last_evicted,
             jump: Default::default(),
             show,
             current_dimension: None,
@@ -429,9 +434,6 @@ impl PreviewUI {
             return;
         }
 
-        let results = self.view.results().lines;
-        let line_count = results.len();
-
         let Some(mut target) = target else {
             self.target = None;
             self.offset = 0;
@@ -440,21 +442,27 @@ impl PreviewUI {
 
         target += self.initial().offset.unwrap_or(-1);
 
-        self.target = Some(if target < 0 {
-            line_count.saturating_sub(target.unsigned_abs())
-        } else {
-            target as usize
+        let (index, offset, attained_target) = self.view.with_lines(|lines| {
+            let line_count = lines.len();
+            let index = if target < 0 {
+                line_count.saturating_sub(target.unsigned_abs())
+            } else {
+                target as usize
+            };
+            let (offset, attained_target) = if index >= line_count {
+                (
+                    line_count.saturating_sub(self.area.height as usize / 2),
+                    false,
+                )
+            } else {
+                (self.target_to_offset(index, &lines, 0), true)
+            };
+            (index, offset, attained_target)
         });
 
-        let index = self.target.unwrap();
-
-        self.offset = if index >= results.len() {
-            self.attained_target = false;
-            results.len().saturating_sub(self.area.height as usize / 2)
-        } else {
-            self.attained_target = true;
-            self.target_to_offset(index, &results)
-        };
+        self.target = Some(index);
+        self.offset = offset;
+        self.attained_target = attained_target;
 
         _info!("Preview initial offset": self.offset; "index" : index);
     }
@@ -504,7 +512,12 @@ impl PreviewUI {
         self.offset = self.end_offset();
     }
 
-    fn target_to_offset(&self, mut target: usize, results: &Vec<Line>) -> usize {
+    fn target_to_offset(
+        &self,
+        mut target: usize,
+        results: &PreviewLinesRef<'_>,
+        base: usize,
+    ) -> usize {
         // decrement the index to put the target lower on the page.
         // The resulting height up to the top of target should >= p% of height.
         let mut lines_above =
@@ -517,7 +530,7 @@ impl PreviewUI {
         // shoddy approximation to how Paragraph wraps lines
         while target > 0 && lines_above > 0 {
             let prev = results
-                .get(target)
+                .get(base + target)
                 .map(|x| wrapped_line_height(x, self.area.width))
                 .unwrap_or(1);
             if prev > lines_above {
@@ -722,17 +735,21 @@ impl PreviewUI {
         // ones the pane's scroll has left of it.
         let source_header_lines = options.header_lines as usize;
         let header = (source_header_lines != 0).then(|| {
-            let mut text = self.view.results();
-            if self.config.trim_ends {
-                trim_text_lines(&mut text);
-            }
-            let first = self.offset.min(source_header_lines);
-            let lines: Vec<Line<'static>> = text
-                .lines
-                .into_iter()
-                .skip(first)
-                .take(source_header_lines - first)
-                .collect();
+            let trim_ends = self.config.trim_ends;
+            let offset = self.offset;
+            let lines = self.view.with_lines(|lines| {
+                let range = if trim_ends {
+                    lines.trimmed_range()
+                } else {
+                    0..lines.len()
+                };
+                let first = offset.min(source_header_lines);
+                let start = (range.start + first).min(range.end);
+                let end = start
+                    .saturating_add(source_header_lines - first)
+                    .min(range.end);
+                lines.slice_cloned(start..end)
+            });
             let scroll = [0, self.scroll[1]];
             let mut header = Paragraph::new(lines).scroll(scroll.into());
             if self.config.wrap {
@@ -784,22 +801,7 @@ impl PreviewUI {
     /// The pane's frame is not part of them; the renderer draws it around the whole
     /// pane.
     pub fn make_preview(&mut self, height: u16) -> Paragraph<'static> {
-        // The contents can shrink under the offset: the pane does not scroll past what
-        // it holds.
-        self.offset = self.offset.min(self.total_lines());
-
-        let mut results = self.view.results();
-        if self.config.trim_ends {
-            trim_text_lines(&mut results)
-        }
-
-        let rl = results.lines.len();
         let height = height as usize;
-        let mut offset = self.offset;
-
-        // The image's rows are the pane's from the request on: it holds them whether
-        // the protocol has been built yet or not.
-        // this only triggers on preview change but not guaranteed on every preview change -- attaching it to the event handler is worse
         #[cfg(feature = "image")]
         let image_rows = self.image_rows();
         #[cfg(not(feature = "image"))]
@@ -810,87 +812,135 @@ impl PreviewUI {
         let header_source_lines = 0;
         let image_on_screen = image_rows > 0;
 
-        if rl < self.last_count && !image_on_screen {
-            self.offset = 0;
-            self.attained_target = false;
-            self.jump = (false, 0)
-        }
-        self.last_count = rl;
+        let trim_ends = self.config.trim_ends;
+        let initial_tail = self.initial().tail;
+        let initial_header_lines = self.initial().header_lines;
+        let initial_offset = self.initial().offset;
+        let target = self.target;
 
-        if self.initial().tail && !self.attained_target && !image_on_screen {
-            let header_count = self.initial().header_lines.min(height);
-            let remaining_lines = rl.saturating_sub(header_count);
-            let remaining_space = height.saturating_sub(header_count);
+        let mut offset = self.offset;
+        let mut attained_target = self.attained_target;
+        let mut jump = self.jump;
+        let mut last_epoch = self.last_epoch;
+        let mut last_evicted = self.last_evicted;
+        let mut last_count = self.last_count;
 
-            // get current offset
-            offset = remaining_lines.saturating_sub(remaining_space);
-            // apply initial offset: it's more natural to default 0 so we shift by 1
-            if let Some(s) = self.initial().offset
-                && s < 0
-            {
-                offset = offset.saturating_sub(s.unsigned_abs());
-            }
-
-            // stop scrolling
-            if self.offset != 0 {
-                if self.offset > offset || self.offset + offset > rl {
-                    self.offset = self.offset.saturating_sub(rl.saturating_sub(offset));
+        // Clear before taking the snapshot so a write between now and the lock's
+        // release is not missed (PreviewBuffer::notify sends a tick for it).
+        self.view.clear_dirty();
+        let (visible, offset, attained_target, jump, last_epoch, last_evicted, last_count) =
+            self.view.with_lines(|lines| {
+                let raw_len = lines.len();
+                let total_lines = if image_on_screen {
+                    image_rows + raw_len.max(header_source_lines)
                 } else {
-                    self.offset += offset;
-                }
-                self.attained_target = true;
-            }
-            // log::trace!("{} {} {}", offset, self.offset, self.attained_target);
-        } else if let Some(target) = self.target
-            && !self.attained_target
-            && target < rl
-        {
-            self.offset = self.target_to_offset(target, &results.lines);
-            offset = self.offset;
-            self.attained_target = true;
-        };
-
-        let mut results = results.into_iter();
-
-        if height == 0 {
-            return Paragraph::new(Vec::new());
-        }
-
-        let mut lines = Vec::with_capacity(height);
-
-        if image_on_screen {
-            // The image block drew the document's first rows; only the text after the
-            // header and below the image is left here.
-            let body_start = header_source_lines + image_rows;
-            let first = header_source_lines.min(rl) + offset.saturating_sub(body_start);
-            let mut results = results.skip(first);
-            for _ in 0..height {
-                if let Some(line) = results.next() {
-                    lines.push(line);
-                }
-            }
-        } else {
-            for _ in 0..self.initial().header_lines.min(height) {
-                if let Some(line) = results.next() {
-                    lines.push(line);
-                } else {
-                    break;
+                    raw_len
                 };
-            }
 
-            let mut results = results.skip(offset);
+                let epoch = lines.epoch();
+                let evicted = lines.evicted();
+                let range = if trim_ends {
+                    lines.trimmed_range()
+                } else {
+                    0..raw_len
+                };
+                let rl = range.len();
 
-            for _ in self.initial().header_lines..height {
-                if let Some(line) = results.next() {
-                    lines.push(line);
+                if (epoch != last_epoch || rl < last_count) && !image_on_screen {
+                    offset = 0;
+                    attained_target = false;
+                    jump = (false, 0);
+                } else if epoch == last_epoch && evicted > last_evicted && !image_on_screen {
+                    let delta = (evicted - last_evicted) as usize;
+                    if !initial_tail || attained_target {
+                        offset = offset.saturating_sub(delta);
+                    }
+                    jump.1 = jump.1.saturating_sub(delta);
                 }
-            }
-        }
+                offset = offset.min(total_lines);
+                last_epoch = epoch;
+                last_evicted = evicted;
+                last_count = rl;
+
+                let mut render_offset = offset;
+                if initial_tail && !attained_target && !image_on_screen {
+                    let header_count = initial_header_lines.min(height);
+                    let remaining_lines = rl.saturating_sub(header_count);
+                    let remaining_space = height.saturating_sub(header_count);
+
+                    render_offset = remaining_lines.saturating_sub(remaining_space);
+                    if let Some(s) = initial_offset
+                        && s < 0
+                    {
+                        render_offset = render_offset.saturating_sub(s.unsigned_abs());
+                    }
+
+                    if offset != 0 {
+                        if offset > render_offset || offset + render_offset > rl {
+                            offset = offset.saturating_sub(rl.saturating_sub(render_offset));
+                        } else {
+                            offset += render_offset;
+                        }
+                        attained_target = true;
+                    }
+                } else if let Some(target) = target
+                    && !attained_target
+                    && target < rl
+                {
+                    offset = self.target_to_offset(target, &lines, range.start);
+                    render_offset = offset;
+                    attained_target = true;
+                }
+
+                let mut visible = Vec::with_capacity(height);
+                if height > 0 {
+                    if image_on_screen {
+                        // The image block drew the document's first rows; only the text after the
+                        // header and below the image is left here.
+                        let body_start = header_source_lines + image_rows;
+                        let first =
+                            header_source_lines.min(rl) + render_offset.saturating_sub(body_start);
+                        let start = (range.start + first).min(range.end);
+                        let end = start.saturating_add(height).min(range.end);
+                        visible.extend(lines.slice_cloned(start..end));
+                    } else {
+                        let header_take = initial_header_lines.min(height).min(rl);
+                        let header_end = (range.start + header_take).min(range.end);
+                        visible.extend(lines.slice_cloned(range.start..header_end));
+
+                        let second_count = height.saturating_sub(initial_header_lines);
+                        if second_count > 0 {
+                            let start = (range.start + header_take)
+                                .saturating_add(render_offset)
+                                .min(range.end);
+                            let end = start.saturating_add(second_count).min(range.end);
+                            visible.extend(lines.slice_cloned(start..end));
+                        }
+                    }
+                }
+
+                (
+                    visible,
+                    offset,
+                    attained_target,
+                    jump,
+                    last_epoch,
+                    last_evicted,
+                    last_count,
+                )
+            });
+
+        self.offset = offset;
+        self.attained_target = attained_target;
+        self.jump = jump;
+        self.last_epoch = last_epoch;
+        self.last_evicted = last_evicted;
+        self.last_count = last_count;
 
         // The horizontal scroll is the pane's: it pans the image and moves the text
         // below it alike. Slot zero is the image's zoom counter, never a text scroll.
         let scroll = [0, self.scroll[1]];
-        let mut preview = Paragraph::new(lines).scroll(scroll.into());
+        let mut preview = Paragraph::new(visible).scroll(scroll.into());
         if self.config.wrap {
             preview = preview.wrap(Wrap { trim: false });
         }
@@ -907,32 +957,47 @@ mod tests {
     use crate::preview::image::PreviewImage;
     use crate::{
         config::PreviewLayout,
-        preview::{AppendOnly, Override},
+        preview::{Override, PreviewBuffer},
         utils::Percentage,
     };
     #[cfg(feature = "partial")]
     use ratatui::style::Color;
+    use ratatui::text::Line;
     #[cfg(feature = "partial")]
     use ratatui::widgets::{BorderType, Borders};
     #[cfg(feature = "image")]
     use ratatui_image::picker::Picker;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::{Arc, Mutex};
+    #[cfg(feature = "image")]
+    use std::sync::Arc;
 
     fn preview_with(config: PreviewConfig) -> PreviewUI {
-        let override_ = Arc::new(Mutex::new(Override::Text(ratatui::text::Text::raw(
-            "preview",
-        ))));
-        PreviewUI::new(
-            Preview::new(
-                AppendOnly::new(),
-                Default::default(),
-                override_,
-                Arc::new(AtomicUsize::new(0)),
-            ),
-            config,
-            [80, 24],
-        )
+        let buffer = PreviewBuffer::new();
+        buffer.set_text(ratatui::text::Text::raw("preview"));
+        PreviewUI::new(buffer.view(), config, [80, 24])
+    }
+
+    fn preview_from_buffer(buffer: &PreviewBuffer) -> PreviewUI {
+        let config = PreviewConfig {
+            show: ShowCondition::Bool(true),
+            layout: vec![PreviewSetting {
+                layout: PreviewLayout {
+                    side: Side::Right,
+                    percentage: Percentage::new(60),
+                    min: 15,
+                    max: 50,
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut preview = PreviewUI::new(buffer.view(), config, [80, 24]);
+        preview.update_dimensions(&Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        });
+        preview
     }
 
     fn test_preview(side: Side) -> PreviewUI {
@@ -1293,12 +1358,12 @@ mod tests {
     /// pinned header like anything else.
     #[test]
     fn scroll_end_puts_the_last_line_on_the_last_row() {
-        let generation = Arc::new(AtomicUsize::new(0));
         let lines = (0..40)
             .map(|i| format!("line {i}"))
             .collect::<Vec<_>>()
             .join("\n");
-        let override_ = Arc::new(Mutex::new(Override::Text(ratatui::text::Text::raw(lines))));
+        let buffer = PreviewBuffer::new();
+        buffer.set_text(ratatui::text::Text::raw(lines));
         let config = PreviewConfig {
             show: ShowCondition::Bool(true),
             initial: crate::config::PreviewInitialSetting {
@@ -1316,11 +1381,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let mut preview = PreviewUI::new(
-            Preview::new(AppendOnly::new(), Default::default(), override_, generation),
-            config,
-            [80, 24],
-        );
+        let mut preview = PreviewUI::new(buffer.view(), config, [80, 24]);
         preview.update_dimensions(&Rect {
             x: 0,
             y: 0,
@@ -1448,14 +1509,14 @@ mod tests {
         image: Arc<image::DynamicImage>,
         options: crate::config::PartialImageOptions,
         lines: &[String],
-    ) -> (PreviewUI, Arc<Mutex<Override>>) {
+    ) -> (PreviewUI, PreviewBuffer) {
         // The image's id is the generation it was installed at.
-        let generation = Arc::new(AtomicUsize::new(0));
-        let override_ = Arc::new(Mutex::new(Override::Image(PreviewImage {
+        let buffer = PreviewBuffer::new();
+        buffer.set_override(Override::Image(PreviewImage {
             data: image,
             options,
             id: 0,
-        })));
+        }));
         let config = PreviewConfig {
             show: ShowCondition::Bool(true),
             layout: vec![PreviewSetting {
@@ -1469,15 +1530,8 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = AppendOnly::new();
-        for line in lines {
-            text.push(Line::raw(line.clone()));
-        }
-        let mut preview = PreviewUI::new(
-            Preview::new(text, Default::default(), Arc::clone(&override_), generation),
-            config,
-            [80, 24],
-        );
+        buffer.extend_lines(lines.iter().map(|line| Line::raw(line.clone())));
+        let mut preview = PreviewUI::new(buffer.view(), config, [80, 24]);
         preview.set_picker(Some(Picker::halfblocks()));
         preview.update_dimensions(&Rect {
             x: 0,
@@ -1485,7 +1539,7 @@ mod tests {
             width: 80,
             height: 24,
         });
-        (preview, override_)
+        (preview, buffer)
     }
 
     #[test]
@@ -1803,7 +1857,7 @@ mod tests {
     #[cfg(feature = "image")]
     fn a_text_preview_after_an_image_forgets_the_image() {
         let lines = (0..40).map(|i| format!("body {i}")).collect::<Vec<_>>();
-        let (mut preview, override_) = image_preview_with_override(
+        let (mut preview, buffer) = image_preview_with_override(
             Arc::new(image::DynamicImage::new_rgb8(100, 200)),
             crate::config::PartialImageOptions {
                 header_lines: Some(2),
@@ -1817,7 +1871,7 @@ mod tests {
         preview.scroll[0] = 4;
         assert_eq!(preview.image_rows(), 10);
 
-        *override_.lock().unwrap() = Override::Text(ratatui::text::Text::raw(lines.join("\n")));
+        buffer.set_text(ratatui::text::Text::raw(lines.join("\n")));
         // The frame's first call reconciles the pane with the view.
         image_block(&mut preview);
         preview.make_preview(preview.area.height);
@@ -2013,5 +2067,52 @@ mod tests {
         preview.image_widget(&mut body).unwrap();
         assert_eq!(body.y, area.y, "the image has left the pane");
         assert_eq!(preview.text_offset(), 0, "the text is at its first line");
+    }
+
+    #[test]
+    fn tail_limit_eviction_keeps_the_scroll_position() {
+        let buffer = PreviewBuffer::new();
+        buffer.set_limit(-10);
+        let mut preview = preview_from_buffer(&buffer);
+        buffer.extend_lines((0..10).map(|i| Line::raw(format!("line {i}"))));
+        preview.make_preview(10);
+        preview.offset = 4;
+        preview.jump = (true, 7);
+        preview.make_preview(10);
+
+        buffer.extend_lines((10..13).map(|i| Line::raw(format!("line {i}"))));
+        preview.make_preview(10);
+
+        assert_eq!(preview.offset, 1, "the evicted lines shift the scroll up");
+        assert_eq!(
+            preview.jump.1, 4,
+            "the saved jump position shifts with them"
+        );
+    }
+
+    #[test]
+    fn resetting_content_resets_scroll_even_when_longer_while_delay_clear_preserves_it() {
+        let buffer = PreviewBuffer::new();
+        let mut preview = preview_from_buffer(&buffer);
+        buffer.extend_lines((0..10).map(|i| Line::raw(format!("line {i}"))));
+        preview.make_preview(10);
+        preview.offset = 5;
+        preview.attained_target = true;
+        preview.jump = (true, 3);
+        preview.make_preview(10);
+
+        // Cancelling the worker under delay_clear bumps generation without replacing content yet.
+        buffer.bump_generation();
+        preview.make_preview(10);
+        assert_eq!(preview.offset, 5);
+
+        // Once the buffer resets with new (longer) content, scroll resets cleanly.
+        buffer.clear();
+        buffer.extend_lines((0..30).map(|i| Line::raw(format!("new {i}"))));
+        preview.make_preview(10);
+
+        assert_eq!(preview.offset, 0);
+        assert!(!preview.attained_target);
+        assert_eq!(preview.jump, (false, 0));
     }
 }

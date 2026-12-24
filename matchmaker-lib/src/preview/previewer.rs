@@ -1,17 +1,14 @@
 use ansi_to_tui::IntoText;
-use arc_swap::ArcSwap;
 use cba::broc::{CommandExt, EnvVars};
 use log::{debug, error, warn};
 use ratatui::text::{Line, Text};
 use std::io::BufReader;
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::Duration;
 use tokio::sync::watch::{Receiver, Sender, channel};
 use tokio::task::JoinHandle;
 
-use super::{AppendOnly, Override, pty};
+use super::{Override, PreviewBuffer, pty};
 use crate::config::PreviewerConfig;
 use crate::event::EventSender;
 use crate::message::Event;
@@ -35,14 +32,8 @@ pub enum PreviewMessage {
 pub struct Previewer {
     /// The receiver for [`PreviewMessage`]'s.
     rx: Receiver<PreviewMessage>,
-    /// Storage for newline-terminated preview command output
-    lines: AppendOnly<Line<'static>>,
-    /// Storage for trailing un-terminated line of preview command output
-    last_line: Arc<ArcSwap<Option<Line<'static>>>>,
-    /// Storage for preview override (text or image)
-    override_: Arc<Mutex<Override>>,
-    /// Bumped whenever the previewer starts showing something else.
-    generation: Arc<AtomicUsize>,
+    /// Shared preview content, generation counter and wakeup flag.
+    buffer: PreviewBuffer,
 
     paused: bool,
     /// Maintain a queue of child processes to improve cleanup reliability
@@ -60,12 +51,11 @@ impl Previewer {
     pub fn new(config: PreviewerConfig) -> (Self, Sender<PreviewMessage>) {
         let (tx, rx) = channel(PreviewMessage::Stop);
 
+        let buffer = PreviewBuffer::new();
+        buffer.set_limit(config.line_limit);
         let new = Self {
             rx,
-            lines: AppendOnly::new(),
-            last_line: Default::default(),
-            override_: Default::default(),
-            generation: Default::default(),
+            buffer,
             paused: false,
 
             procs: Vec::new(),
@@ -80,12 +70,7 @@ impl Previewer {
     }
 
     pub fn view(&self) -> Preview {
-        Preview::new(
-            self.lines.clone(),
-            self.last_line.clone(),
-            self.override_.clone(),
-            self.generation.clone(),
-        )
+        self.buffer.view()
     }
 
     /// Wake the renderer: what the preview shows changed.
@@ -98,11 +83,9 @@ impl Previewer {
     }
 
     pub fn set_override(&self, value: Override) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
-        if let Ok(mut guard) = self.override_.lock() {
-            *guard = value;
-            self.signal_dirty();
-        }
+        self.buffer.bump_generation();
+        self.buffer.set_override(value);
+        self.signal_dirty();
     }
 
     pub fn set_text(&self, text: Text<'static>) {
@@ -114,15 +97,14 @@ impl Previewer {
     }
 
     fn clear_preview(&mut self) {
-        self.lines.clear();
-        self.last_line.store(Default::default());
-        self.clear_override();
+        self.buffer.bump_generation();
+        self.buffer.clear();
         self.last.clear();
+        self.signal_dirty();
     }
 
     pub fn has_override(&self) -> bool {
-        let guard = self.override_.lock();
-        guard.is_ok_and(|s| s.is_set())
+        self.buffer.has_override()
     }
 
     fn parse_slice(valid_bytes: &[u8], try_lossy: bool, cmd_str: &str) -> Option<Text<'static>> {
@@ -252,7 +234,7 @@ impl Previewer {
                 }
             }
 
-            self.generation.fetch_add(1, Ordering::Relaxed);
+            let worker_buf = self.buffer.begin();
             self.dispatch_kill();
 
             match m {
@@ -279,9 +261,7 @@ impl Previewer {
                     }
 
                     if !delay_clear {
-                        self.lines.clear();
-                        self.last_line.store(Default::default());
-                        self.clear_override();
+                        self.buffer.clear();
                     }
 
                     if let Some(event_tx) = &self.event_controller_tx {
@@ -290,164 +270,23 @@ impl Previewer {
 
                     if let Some(mut child) = cmd_builder._spawn() {
                         if let Some(stdout) = child.stdout.take() {
-                            let lines = self.lines.clone();
-                            let mut guard = self.lines.read();
-                            let last_line_shared = self.last_line.clone();
-                            let override_ = self.override_.clone();
-
-                            let mut last_line_guard = self.last_line.load_full();
                             let cmd_str = cmd.clone();
-                            let generation = Generation {
-                                counter: self.generation.clone(),
-                                value: self.generation.load(Ordering::Relaxed),
-                                event_tx: self.event_controller_tx.clone(),
-                            };
+                            let try_lossy = self.config.try_lossy;
+                            #[cfg(feature = "image")]
+                            let images = self.config.images;
 
                             let handle = tokio::task::spawn_blocking(move || {
                                 // keep the terminal open while the command runs
                                 let _pty = pty_guard;
-
-                                let mut reader = BufReader::new(stdout);
-                                let mut raw_buf = Vec::new();
-                                let mut buf = [0u8; 8192];
-                                let mut first = true;
-                                #[cfg(feature = "image")]
-                                let mut image = HeaderParser::new(self.config.images);
-                                macro_rules! init {
-                                    ($value:expr) => {{
-                                        if first {
-                                            lines.clear();
-                                            last_line_shared.store(Default::default());
-
-                                            #[allow(unused_assignments)]
-                                            {
-                                                last_line_guard = last_line_shared.load_full();
-                                                guard = lines.read();
-                                                first = false;
-                                            }
-
-                                            // we're trying to avoid case of generation is increased, and we override with a superseded token
-                                            // probably solved with double-word CAS, but not worth it i think
-                                            if generation.superseded(false) {
-                                                return;
-                                            }
-                                            if let Ok(mut guard) = override_.lock() {
-                                                *guard = $value;
-                                            }
-                                        }
-                                    }};
-                                }
-
-                                while let Ok(n) = std::io::Read::read(&mut reader, &mut buf) {
-                                    if n == 0 {
-                                        break;
-                                    }
-
-                                    if generation.superseded(false) {
-                                        return;
-                                    }
+                                stream_stdout(
+                                    stdout,
+                                    &worker_buf,
+                                    &cmd_str,
+                                    delay_clear,
+                                    try_lossy,
                                     #[cfg(feature = "image")]
-                                    match image.feed(&buf[..n], &mut raw_buf) {
-                                        HeaderParser::Path { remaining: 0, .. }
-                                        | HeaderParser::Inline { remaining: 0, .. } => {
-                                            // only runs once due as decode transitions state to Text
-                                            #[cfg(feature = "image")]
-                                            match image.decode(generation.value).unwrap() {
-                                                Ok(image) => {
-                                                    init!(Override::Image(image));
-                                                }
-                                                Err(e) => {
-                                                    error!(
-                                                        "Failed to load image for {cmd_str}: {e}"
-                                                    );
-                                                    // or always continue on image decode failure?
-                                                    if !self.config.try_lossy {
-                                                        break;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        HeaderParser::Text => init!(Override::None),
-                                        _ => {
-                                            continue;
-                                        }
-                                    }
-
-                                    #[cfg(not(feature = "image"))]
-                                    {
-                                        raw_buf.extend_from_slice(&buf[..n]);
-                                        init!(Override::None);
-                                    }
-
-                                    if let Some(pos) =
-                                        raw_buf.iter().rposition(|&b| b == b'\n' || b == b'\r')
-                                    {
-                                        let (valid_bytes, rest) = raw_buf.split_at(pos + 1);
-                                        let Some(text) = Self::parse_slice(
-                                            valid_bytes,
-                                            self.config.try_lossy,
-                                            &cmd_str,
-                                        ) else {
-                                            generation.superseded(true);
-                                            return;
-                                        };
-
-                                        for line in text {
-                                            if generation.superseded(false) {
-                                                return;
-                                            }
-                                            guard.push(line);
-                                        }
-
-                                        raw_buf = rest.to_vec();
-                                    }
-
-                                    let parsed_last_line = if raw_buf.is_empty() {
-                                        None
-                                    } else {
-                                        let valid_up_to = match std::str::from_utf8(&raw_buf) {
-                                            Ok(_) => raw_buf.len(),
-                                            Err(e) => e.valid_up_to(),
-                                        };
-                                        if valid_up_to > 0 {
-                                            match (&raw_buf[..valid_up_to]).into_text() {
-                                                Ok(t) => {
-                                                    let mut line = t.into_iter().next();
-                                                    if let Some(line) = &mut line {
-                                                        scrub_line_styles(line);
-                                                    }
-                                                    line
-                                                }
-                                                Err(_) => None, // not try_lossy because we don't want to flash incomplete ansi seq
-                                            }
-                                        } else {
-                                            None
-                                        }
-                                    };
-
-                                    // todo: implement custom parsing so we can parse to spans incrementally
-                                    let next = Arc::new(parsed_last_line);
-                                    last_line_shared
-                                        .compare_and_swap(&last_line_guard, Arc::clone(&next));
-                                    last_line_guard = next;
-                                }
-
-                                // An unfinished header is only an error when the output
-                                // actually contained part of one; empty output is not.
-                                #[cfg(feature = "image")]
-                                if !matches!(image, HeaderParser::Sniffing) || !raw_buf.is_empty() {
-                                    image.decode(generation.value).map(|s| {
-                                        s.map_err(|e| {
-                                            error!("Failed to load image for {cmd_str}: {e}")
-                                        })
-                                    });
-                                }
-
-                                // still need to trigger the clear if no lines read
-                                if delay_clear {
-                                    init!(Override::None);
-                                }
-                                generation.superseded(true);
+                                    images,
+                                );
                             });
                             self.current = Some((child, handle))
                         } else {
@@ -479,7 +318,7 @@ impl Previewer {
             self.prune_procs();
         }
 
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.buffer.bump_generation();
         self.dispatch_kill();
         self.prune_procs();
         if self.procs.is_empty() {
@@ -499,7 +338,8 @@ impl Previewer {
     }
 
     pub fn connect_controller(&mut self, event_controller_tx: EventSender) {
-        self.event_controller_tx = Some(event_controller_tx)
+        self.buffer.set_event_sender(event_controller_tx.clone());
+        self.event_controller_tx = Some(event_controller_tx);
     }
 
     fn prune_procs(&mut self) {
@@ -519,29 +359,126 @@ impl Previewer {
 
 impl Drop for Previewer {
     fn drop(&mut self) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.buffer.bump_generation();
         self.dispatch_kill();
         self.prune_procs();
     }
 }
 
-struct Generation {
-    counter: Arc<AtomicUsize>,
-    value: usize,
-    event_tx: Option<EventSender>,
-}
-
-impl Generation {
-    /// Call before returning from the preview worker thread, or to check whether to return early.
-    fn superseded(&self, returns_unconditionally: bool) -> bool {
-        let superseded = self.value != self.counter.load(Ordering::SeqCst);
-        if returns_unconditionally && !superseded // if superseded, a different thread will emit the PreviewFinished
-            && let Some(event_tx) = &self.event_tx
-        {
-            let _ = event_tx.send(Event::PreviewFinished);
-        }
-        superseded
+fn stream_stdout(
+    stdout: ChildStdout,
+    buffer: &PreviewBuffer,
+    cmd_str: &str,
+    delay_clear: bool,
+    try_lossy: bool,
+    #[cfg(feature = "image")] images: bool,
+) {
+    let mut reader = BufReader::new(stdout);
+    let mut raw_buf = Vec::new();
+    let mut buf = [0u8; 8192];
+    let mut first = true;
+    #[cfg(feature = "image")]
+    let mut image = HeaderParser::new(images);
+    macro_rules! init {
+        ($value:expr) => {{
+            if std::mem::replace(&mut first, false) && !buffer.reset($value) {
+                return;
+            }
+        }};
     }
+
+    while let Ok(n) = std::io::Read::read(&mut reader, &mut buf) {
+        if n == 0 {
+            break;
+        }
+
+        if !buffer.is_current() {
+            return;
+        }
+        #[cfg(feature = "image")]
+        match image.feed(&buf[..n], &mut raw_buf) {
+            HeaderParser::Path { remaining: 0, .. } | HeaderParser::Inline { remaining: 0, .. } => {
+                // only runs once due as decode transitions state to Text
+                match image.decode(buffer.generation()).unwrap() {
+                    Ok(image) => {
+                        init!(Override::Image(image));
+                    }
+                    Err(e) => {
+                        error!("Failed to load image for {cmd_str}: {e}");
+                        // or always continue on image decode failure?
+                        if !try_lossy {
+                            break;
+                        }
+                    }
+                }
+            }
+            HeaderParser::Text => init!(Override::None),
+            _ => {
+                continue;
+            }
+        }
+
+        #[cfg(not(feature = "image"))]
+        {
+            raw_buf.extend_from_slice(&buf[..n]);
+            init!(Override::None);
+        }
+
+        let mut parsed_text = None;
+        if let Some(pos) = raw_buf.iter().rposition(|&b| b == b'\n' || b == b'\r') {
+            let Some(text) = Previewer::parse_slice(&raw_buf[..=pos], try_lossy, cmd_str) else {
+                buffer.finish();
+                return;
+            };
+            raw_buf.drain(..=pos);
+            parsed_text = Some(text);
+        }
+
+        let parsed_last_line = if raw_buf.is_empty() {
+            None
+        } else {
+            let valid_up_to = match std::str::from_utf8(&raw_buf) {
+                Ok(_) => raw_buf.len(),
+                Err(e) => e.valid_up_to(),
+            };
+            if valid_up_to > 0 {
+                match (&raw_buf[..valid_up_to]).into_text() {
+                    Ok(t) => {
+                        let mut line = t.into_iter().next();
+                        if let Some(line) = &mut line {
+                            scrub_line_styles(line);
+                        }
+                        line
+                    }
+                    Err(_) => None, // not try_lossy because we don't want to flash incomplete ansi seq
+                }
+            } else {
+                None
+            }
+        };
+
+        if !buffer.extend_and_set_last_line(parsed_text.unwrap_or_default(), parsed_last_line) {
+            // Closing stdout on break signals normal children via SIGPIPE/EPIPE;
+            // uncomment if we also want to proactively kill children that ignore SIGPIPE:
+            // kill_pid(pid);
+            break;
+        }
+    }
+
+    // An unfinished header is only an error when the output
+    // actually contained part of one; empty output is not.
+    #[cfg(feature = "image")]
+    if !matches!(image, HeaderParser::Sniffing) || !raw_buf.is_empty() {
+        image
+            .decode(buffer.generation())
+            .map(|s| s.map_err(|e| error!("Failed to load image for {cmd_str}: {e}")));
+    }
+
+    // still need to trigger the clear if no lines read
+    if delay_clear {
+        init!(Override::None);
+    }
+    buffer.finish();
 }
 
 fn kill_child(child: &mut Child) {

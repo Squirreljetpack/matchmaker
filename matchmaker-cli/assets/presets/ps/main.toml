@@ -4,9 +4,6 @@
 ansi = false
 trim = true
 
-[matcher.sort]
-reverse = true
-
 [start]
 command = "ps -eo pgid,pid,user,%cpu,vsz,rss,etime,stat,command"
 # command = "ps -eo pid,user,stat,comm"
@@ -148,6 +145,8 @@ frame = { title = "Open Ports" }
 "@return" = ["#print active", "Become(printf '%s\n' {+!})"]
 "@copy" = "CopyAsync(printf '%s\n' {+2})"
 "@show" = "RunPreview(echo {9})"
+
+"alt-c" = ["#sort cpu", "SortReverse(true)", "SortNumeric(3)"]
 
 "ctrl-k" = [
     "#kill",

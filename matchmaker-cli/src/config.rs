@@ -122,8 +122,7 @@ pub struct MatcherConfig {
 #[serde(default)]
 #[partial(path, derive(Debug, Deserialize))]
 pub struct SortSetting {
-    /// Reverse the custom column sort direction; without one, reverses item tie
-    /// order unless stability is 0.
+    /// Reverse the order of the input.
     pub reverse: bool,
     /// Sort mode; `None` (the default) keeps the input order.
     pub mode: SortMode,

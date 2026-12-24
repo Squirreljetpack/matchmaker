@@ -4,9 +4,6 @@
 ansi = false
 trim = true
 
-[matcher.sort]
-reverse = true
-
 [start]
 # The populator, the second tab and the binds below are PowerShell; pin the
 # dialect so the shell heuristic (PSModulePath → pwsh/powershell, else cmd.exe)
@@ -138,6 +135,8 @@ for _, item in ipairs(state.selected) do ids[#ids + 1] = item[1] end
 return table.concat(ids, " ")
 )'''
 "@show" = "RunPreview(Write-Output {6})"
+
+"alt-c" = ["#sort cpu", "SortReverse(true)", "SortNumeric(2)"]
 
 # Windows has no signals: `taskkill /F` is the closest thing to SIGKILL, and
 # its `/T` walks the child tree. `taskkill` without `/F` only posts WM_CLOSE,

@@ -430,11 +430,12 @@ where
         crossterm::terminal::size()
     }
     pub fn full_size() -> Option<(u16, u16)> {
-        if let Ok((width, height)) = Self::size() {
-            Some((width, height))
-        } else {
-            error!("Failed to read terminal size");
-            None
+        match Self::size() {
+            Ok((width, height)) if width > 0 && height > 0 => Some((width, height)),
+            _ => {
+                error!("Failed to read terminal size");
+                None
+            }
         }
     }
     pub fn is_fullscreen(&self) -> bool {

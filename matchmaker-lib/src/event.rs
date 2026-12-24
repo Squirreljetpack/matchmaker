@@ -845,7 +845,9 @@ mod unix_signals {
                 error!("Failed to configure signal reader: {e}");
                 return None;
             }
-            let read_fd = AsyncFd::new(read_fd)
+            // SAFETY: `read_fd` is an owned `UnixStream` whose fd remains open
+            // and exclusively owned by `AsyncFd` until dropped.
+            let read_fd = unsafe { AsyncFd::register(read_fd) }
                 .map_err(|e| error!("Failed to register signal reader with tokio: {e}"))
                 .ok()?;
 

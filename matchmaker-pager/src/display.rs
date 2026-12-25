@@ -8,6 +8,7 @@
 //! `display_directory` command from `pager.toml`), image, markdown, then text;
 //! with no paths, reads stdin.
 
+use std::io::IsTerminal;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -323,7 +324,7 @@ fn text_dispatch(path: Option<&Path>, args: &Args) -> i32 {
     }
 
     let interactive = interactive_env();
-    let is_tty = interactive.unwrap_or_else(|| atty::is(atty::Stream::Stdout));
+    let is_tty = interactive.unwrap_or_else(|| std::io::stdout().is_terminal());
 
     if follow {
         return follow_mode(path, follow_tail, stdin_bat, bat, cfg, interactive);
@@ -577,7 +578,7 @@ fn interactive_env() -> Option<bool> {
 }
 
 fn is_interactive() -> bool {
-    interactive_env().unwrap_or_else(|| atty::is(atty::Stream::Stdout))
+    interactive_env().unwrap_or_else(|| std::io::stdout().is_terminal())
 }
 
 fn check_forced_tty(interactive: Option<bool>) -> Option<i32> {

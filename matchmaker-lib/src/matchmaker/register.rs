@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use cba::{_info, define_either, env_vars};
@@ -66,7 +67,7 @@ impl<T: SSS, S, D: 'static> Matchmaker<T, S, D> {
         self.register_interrupt_handler(Interrupt::Print, move |state| {
             let template = state.payload().clone();
             let repeat = |s: String| {
-                if atty::is(atty::Stream::Stdout) {
+                if std::io::stdout().is_terminal() {
                     print_handle.push(s);
                 } else {
                     print!("{}{}", s, output_separator);

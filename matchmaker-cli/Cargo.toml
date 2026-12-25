@@ -38,7 +38,6 @@ matchmaker-partial-macros = { workspace = true }
 anyhow = "1"
 arc-swap = "1"
 atoi = "3"
-atty = "0.2"
 clap = { version = "4", features = ["derive"] }
 crokey = "1"
 crossterm = "0.29"

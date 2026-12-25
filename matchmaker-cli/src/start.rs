@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::{
     cell::Cell,
     collections::{HashMap, VecDeque},
@@ -65,7 +66,7 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         default_config_path()
     };
 
-    if dump_config && atty::is(atty::Stream::Stdout) {
+    if dump_config && std::io::stdout().is_terminal() {
         // if stdout: dump the default cfg with comments if not existing
         if !cfg_path.exists() {
             write_str(cfg_path, crate::config::DEFAULT_CONFIG)?;
@@ -194,7 +195,7 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
     }
 
     if !cli.args.is_empty() {
-        if !atty::is(atty::Stream::Stdin) && !cli.no_read {
+        if !std::io::stdin().is_terminal() && !cli.no_read {
             eprintln!(
                 "warning: trailing arguments provided but input is piped. ignoring trailing arguments."
             );
@@ -593,7 +594,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         command
     };
 
-    let initial_cmd = if !command.is_empty() && atty::is(atty::Stream::Stdin) || no_read {
+    let initial_cmd = if !command.is_empty() && std::io::stdin().is_terminal() || no_read {
         command.clone()
     } else {
         String::new()
@@ -632,7 +633,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     // set event loop mode; feature tags gate `lua^^…` / `win^^…` binds
     #[allow(unused_mut)]
     let mut mode = mode.unwrap_or_else(|| {
-        match (!initial_cmd.is_empty(), atty::is(atty::Stream::Stdout)) {
+        match (!initial_cmd.is_empty(), std::io::stdout().is_terminal()) {
             (true, true) => "0,1",
             (true, false) => "0",
             (false, true) => "1",
@@ -724,7 +725,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
 
     // ----------- read -----------------------
     let mut last_child = None;
-    let handle = if !atty::is(atty::Stream::Stdin) && !no_read {
+    let handle = if !std::io::stdin().is_terminal() && !no_read {
         let stdin = std::io::stdin();
         map_reader(
             stdin,
@@ -973,7 +974,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         }
 
         let repeat = |s: String| {
-            if atty::is(atty::Stream::Stdout) {
+            if std::io::stdout().is_terminal() {
                 _print_handle.push(s);
             } else {
                 print!("{}{}", s, _output_separator);

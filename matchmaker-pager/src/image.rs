@@ -1,6 +1,7 @@
 //! Standalone image viewer for `mm image`, and the `<MM_IMAGE>` header it
 //! emits when stdout is redirected.
 
+use std::io::IsTerminal;
 use std::{io::Write, path::Path, process::exit};
 
 use matchmaker::config::ImageProtocol;
@@ -31,7 +32,7 @@ pub fn handle_image(
     protocol: ImageProtocol,
     cfg: &PagerConfig,
 ) -> ! {
-    if atty::is(atty::Stream::Stdout) {
+    if std::io::stdout().is_terminal() {
         // A terminal can draw the image itself, so there is nothing to print.
         #[cfg(feature = "minus")]
         if show_image(path, options, protocol, cfg) {

@@ -20,6 +20,7 @@ use config::PartialConfig;
 use logger::*;
 use paths::*;
 use start::*;
+use std::io::IsTerminal;
 use utils::*;
 
 use std::{
@@ -222,11 +223,12 @@ fn display_doc(doc: Doc) -> ! {
     let md = doc.text();
 
     // a broken pager.toml falls back to the built-in palette
-    let width = atty::is(atty::Stream::Stdout)
+    let width = std::io::stdout()
+        .is_terminal()
         .then(|| crossterm::terminal::size().map_or(80, |(w, _)| w as usize));
     let pager_cfg = matchmaker_pager::pager_cfg();
     let doc = pager_cfg.markdown.render(md, width);
-    if cfg!(feature = "pager") && atty::is(atty::Stream::Stdout) {
+    if cfg!(feature = "pager") && std::io::stdout().is_terminal() {
         #[cfg(feature = "image")]
         let protocol = pager_cfg.image_protocol;
         #[cfg(not(feature = "image"))]

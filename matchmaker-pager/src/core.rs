@@ -1,5 +1,6 @@
 //! Pager setup and the entry points that page text or a child process.
 
+use std::io::IsTerminal;
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Cursor, Read, Write},
@@ -151,9 +152,9 @@ pub fn build_input_register(
 /// terminal. Always `false` without the `minus` feature.
 pub fn minus_available() -> bool {
     cfg!(feature = "minus")
-        && (atty::is(atty::Stream::Stdout)
+        && (std::io::stdout().is_terminal()
             || TTY_HANDLE.is_some()
-            || atty::is(atty::Stream::Stderr))
+            || std::io::stderr().is_terminal())
 }
 
 /// Point the pager at the controlling tty (or stderr if `/dev/tty` is
@@ -162,7 +163,7 @@ pub fn minus_available() -> bool {
 /// when a tty sink was needed but could not be set up.
 #[cfg(feature = "minus")]
 pub fn configure_tty_sink(pager: &Pager) -> bool {
-    if atty::is(atty::Stream::Stdout) {
+    if std::io::stdout().is_terminal() {
         return true;
     }
     if let Some(tty) = TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok())
@@ -170,7 +171,7 @@ pub fn configure_tty_sink(pager: &Pager) -> bool {
     {
         return true;
     }
-    atty::is(atty::Stream::Stderr) && pager.set_output_sink(std::io::stderr()).is_ok()
+    std::io::stderr().is_terminal() && pager.set_output_sink(std::io::stderr()).is_ok()
 }
 
 /// Stream `stdout` into an interactive `minus` pager, killing the child when
@@ -407,7 +408,7 @@ fn page_inner(
         true
     } else {
         opts.interactive
-            .unwrap_or_else(|| atty::is(atty::Stream::Stdout))
+            .unwrap_or_else(|| std::io::stdout().is_terminal())
     };
 
     let (bat_child, mut feed) = match input {

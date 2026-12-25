@@ -1,6 +1,7 @@
 //! Directory listing for `mm pager`: the `display_directory` command from
 //! `pager.toml`, or a built-in two-level tree when it is unset.
 
+use std::io::IsTerminal;
 use std::{
     fs::{DirEntry, read_dir},
     io::{self, Write},
@@ -32,7 +33,7 @@ pub fn display_directory(path: &Path, command: Option<&[String]>) -> i32 {
         // A caller (e.g. the shipped preview script) probes `mm pager` with a
         // directory and falls back on the exit code, so stay quiet when stdout
         // is captured.
-        if atty::is(atty::Stream::Stdout) {
+        if std::io::stdout().is_terminal() {
             eprintln!(
                 "mm pager: {} is a directory and display_directory is empty",
                 path.display()

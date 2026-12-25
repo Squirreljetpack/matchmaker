@@ -305,8 +305,7 @@ async fn main() -> Result<()> {
 
     let worker = Worker::new_single_column();
     worker.append(items);
-    let selector = Selector::new(Indexed::identifier);
-    let mm = Matchmaker::new(worker, selector);
+    let mm = Matchmaker::new_on_cloneable(worker);
 
     match mm.pick_default().await {
         Ok(v) => {
@@ -336,7 +335,9 @@ The same engine was used to build several other applications:
 - [im](https://github.com/Squirreljetpack/im): notes for automatic journaling, habit and task tracking.
 - [mmcc](https://github.com/Squirreljetpack/mmcc): sync-capable clipboard with categories and optional semantic search.
 - [cyst](https://github.com/Squirreljetpack/cyst): full systemctl as a tui.
-- [commandspace](https://github.com/Squirreljetpack/commandspace): a cross-platform application launcher that is as powerful and efficient as the terminal (because it secretly is one), with considerations towards user friendliness.
+- [commandspace](https://github.com/Squirreljetpack/commandspace): a cross-platform application launcher.
+- [potty](https://github.com/Squirreljetpack/potty): provider-agnostic container management.
+- [yap](https://github.com/Squirreljetpack/yap): provider-agnostic package management.
 
 # Credits + See also
 

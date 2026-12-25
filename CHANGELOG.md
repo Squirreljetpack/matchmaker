@@ -1,3 +1,12 @@
+## [0.3.4] - 2026-12-25
+
+### 🐛 Bug Fixes
+
+- *(tui)* Pin test stream viewport to resolved area
+- *(results)* Clear widths_buffer and index column_name_widths by raw column
+- *(header)* Right-align last column when results.right_align_last is set
+- *(results)* Prevent width-recompute oscillation after update_width_limits
+
 ## [0.3.3] - 2026-12-24
 
 ### 🚀 Features

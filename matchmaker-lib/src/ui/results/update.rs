@@ -401,7 +401,7 @@ impl ResultsUI {
 
         match width_limits_from_buffer {
             Some(true) => {
-                if self.widths_buffer != self.width_limits {
+                if !self.widths_buffer_matches_limits() {
                     self.changed[2] = true;
                 } else {
                     // skip_allocation will not run to consume it so we clear here

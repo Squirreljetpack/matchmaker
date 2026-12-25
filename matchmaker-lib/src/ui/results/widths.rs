@@ -19,6 +19,7 @@ impl ResultsUI {
         let mut clamped_max = self.max_widths.clone();
         self.clamp_to_min_widths(&mut clamped_max);
         if self.preferred_widths == clamped_max {
+            self.widths_buffer.clear();
             return None;
         }
 
@@ -134,6 +135,7 @@ impl ResultsUI {
 
         let v_cols = self.vcols();
         self.prepare_max_widths();
+        self.widths_buffer.clear();
 
         let mut v = Vec::new();
 
@@ -277,15 +279,16 @@ impl ResultsUI {
             );
         }
 
-        let changed = if self.width_limits != self.widths_buffer {
-            _info!("applying width buffer"; self.width_limits; self.widths_buffer);
+        let new_limits = std::mem::take(&mut self.widths_buffer);
+        let changed = if self.width_limits != new_limits {
+            _info!("applying width buffer"; self.width_limits; new_limits);
             if skip_allocation {
-                self.width_limits = std::mem::take(&mut self.widths_buffer);
+                self.width_limits = new_limits;
                 true
             } else {
                 Self::apply_width_thresholds(
                     &mut self.width_limits,
-                    &self.widths_buffer,
+                    &new_limits,
                     self.config.resize_col_thresholds,
                     true,
                 )
@@ -531,6 +534,28 @@ impl ResultsUI {
             final_sum,
             available_width
         );
+    }
+
+    /// Returns whether the unexpanded `widths_buffer` (visible columns) matches
+    /// the current expanded `width_limits` (all columns, 0 for hidden).
+    pub(super) fn widths_buffer_matches_limits(&self) -> bool {
+        if self.width_limits.len() != self.config.hidden_columns.mask_len() {
+            return false;
+        }
+        let mut vi = 0;
+        for (i, &limit) in self.width_limits.iter().enumerate() {
+            if self.config.hidden_columns.contains(i) {
+                if limit != 0 {
+                    return false;
+                }
+            } else {
+                if self.widths_buffer.get(vi) != Some(&limit) {
+                    return false;
+                }
+                vi += 1;
+            }
+        }
+        vi == self.widths_buffer.len()
     }
 
     fn expand_width_limits_in_buffer(&mut self) {

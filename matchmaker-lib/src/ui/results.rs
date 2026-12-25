@@ -124,8 +124,7 @@ impl ResultsUI {
         self.column_name_widths = worker
             .columns
             .iter()
-            .zip(self.config.hidden_columns.mask())
-            .filter_map(|(col, flag)| (!flag).then_some(col.name.len() as u16))
+            .map(|col| col.name.width() as u16)
             .collect();
         self.status = new_snapshot(&mut worker.nucleo).1;
     }
@@ -417,6 +416,7 @@ impl ResultsUI {
         // self.changed[2] = true;
         self.width_limits.clear();
         self.preferred_widths.clear();
+        self.widths_buffer.clear();
         self.row_cache[0].clear(); // empty limits still calls get_row which is invalidated if hidden_columns changed
     }
 
@@ -556,5 +556,98 @@ mod tests {
         assert!(!results.changed[0]);
         results.update_table(&mut worker, &selector, &mut m);
         assert_eq!(*calls.lock().unwrap(), before_noop);
+    }
+
+    #[test]
+    fn wrapped_hidden_columns_keep_stable_widths_across_cursor_moves() {
+        type RowItem = (
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+        );
+        let mut worker = Worker::<RowItem, ()>::new(
+            [
+                Column::new("name", |r: &RowItem, _: &()| Text::from(r.0)),
+                Column::new("image", |r: &RowItem, _: &()| Text::from(r.1)),
+                Column::new("ports", |r: &RowItem, _: &()| Text::from(r.2)),
+                Column::new("project", |r: &RowItem, _: &()| Text::from(r.3)),
+                Column::new("state", |r: &RowItem, _: &()| Text::from(r.4)),
+            ],
+            0,
+        );
+        let injector = worker.nucleo.injector();
+        for item in [
+            (
+                "systemd-pgvector-db",
+                "pgvector/pgvector:pg17",
+                "",
+                "",
+                "up",
+            ),
+            (
+                "another-container-db",
+                "postgres:16-alpine-ext",
+                "",
+                "",
+                "up",
+            ),
+        ] {
+            injector.push(item, |r, cols| {
+                cols[0] = r.0.into();
+                cols[1] = r.1.into();
+                cols[2] = r.2.into();
+                cols[3] = r.3.into();
+                cols[4] = r.4.into();
+            });
+        }
+        drop(injector);
+        while worker.nucleo.tick(10).running {}
+
+        let mut hidden = HiddenColumns::new_with_size(5);
+        hidden.set(2);
+        hidden.set(3);
+        let config = ResultsConfig {
+            wrap: true,
+            min_width_from_cols: true,
+            hidden_columns: hidden,
+            ..Default::default()
+        };
+
+        let mut results = ResultsUI::new(config);
+        results.init(&mut worker);
+        assert_eq!(results.column_name_widths, vec![4, 5, 5, 7, 5]);
+
+        let selector = Selector::new();
+        let mut m = matcher();
+        results.update_dimensions(Rect::new(0, 0, 40, 10), None);
+
+        // Pass 1 gathers preferred widths; pass 2 allocates width_limits and builds table.
+        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m);
+
+        let initial_limits = results.width_limits.clone();
+        assert_eq!(initial_limits.len(), 5);
+        assert!(initial_limits[0] > 0 && initial_limits[1] > 0 && initial_limits[4] >= 5);
+        assert_eq!(initial_limits[2], 0);
+        assert_eq!(initial_limits[3], 0);
+        assert_eq!(results.preferred_widths.len(), 3);
+        assert!(results.widths_buffer.is_empty());
+
+        // Repeated cache-hit redraws (cursor moves) must keep widths intact.
+        for _ in 0..4 {
+            results.cursor_next();
+            results.update_table(&mut worker, &selector, &mut m);
+            assert_eq!(results.width_limits, initial_limits);
+            assert_eq!(results.preferred_widths.len(), 3);
+            assert!(results.widths_buffer.is_empty());
+
+            results.cursor_prev();
+            results.update_table(&mut worker, &selector, &mut m);
+            assert_eq!(results.width_limits, initial_limits);
+            assert_eq!(results.preferred_widths.len(), 3);
+            assert!(results.widths_buffer.is_empty());
+        }
     }
 }

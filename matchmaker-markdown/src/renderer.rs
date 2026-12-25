@@ -11,6 +11,19 @@ use crate::{
     theme::{Style, Theme},
 };
 
+/// How table cells behave when a table exceeds [`RenderOptions::width`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum TableOverflow {
+    /// Wrap cell contents onto multiple lines within each column's width budget.
+    #[default]
+    Wrap,
+    /// Truncate cell contents to a single line with a trailing `…`.
+    Truncate,
+    /// Ignore the width budget and render tables at their natural width.
+    Overflow,
+}
+
 /// Rendering configuration passed to [`Renderer::render`].
 #[derive(Debug, Clone, Default)]
 pub struct RenderOptions {
@@ -19,6 +32,8 @@ pub struct RenderOptions {
     pub width: Option<usize>,
     /// Wrap prose paragraphs to [`RenderOptions::width`] when set.
     pub wrap_prose: bool,
+    /// How table cells behave when a table exceeds [`RenderOptions::width`].
+    pub table_overflow: TableOverflow,
 }
 
 /// CommonMark terminal renderer producing ANSI text (or `DocumentIr`) plus
@@ -730,7 +745,8 @@ impl RenderEngine<'_, '_> {
             TagEnd::Table => {
                 if let Some(t) = self.table.take() {
                     let pfx = self.container_block_prefixes();
-                    let rendered = t.render(self.theme, &pfx, self.opts.width);
+                    let rendered =
+                        t.render(self.theme, &pfx, self.opts.width, self.opts.table_overflow);
                     self.lines.extend(rendered);
                     self.clear_block_after_marker();
                     self.push_blank_line_if_needed();

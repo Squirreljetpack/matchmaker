@@ -246,7 +246,16 @@ fn markdown_path(path: &Path) -> i32 {
 fn page_markdown_text(markdown: &str, base_dir: Option<&Path>) -> i32 {
     let cfg = pager_cfg();
     let interactive = is_interactive();
-    let doc = cfg.markdown.render(markdown, markdown_width(interactive));
+    let paged = interactive
+        || env_var("FS_PAGED").is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
+    let overflow = env_var("PG_TABLE_OVERFLOW")
+        .as_deref()
+        .and_then(crate::config::TableOverflowSetting::parse)
+        .unwrap_or(cfg.markdown.table_overflow)
+        .resolve(paged);
+    let doc = cfg
+        .markdown
+        .render_with_overflow(markdown, markdown_width(interactive), overflow);
     if interactive {
         if let Some(code) = check_forced_tty(interactive_env()) {
             return code;

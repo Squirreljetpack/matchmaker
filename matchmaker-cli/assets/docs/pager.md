@@ -42,17 +42,18 @@ When given paths, `mm pager` dispatches each path in order (and exits `1` if any
 
 ### Environment variables
 
-| Variable         | Effect                                                                                   |
-| ---------------- | ---------------------------------------------------------------------------------------- |
-| `PG_RAW=true`    | Skip `bat`, markdown, and image dispatch; pass the raw stream through                    |
-| `PG_FLAGS`       | Comma-separated `bat` flags replacing `bat_opts` (`,,` escapes a literal comma)          |
-| `PG_LANG`        | `bat` language override: `-l <value>`                                                    |
-| `PG_FILENAME`    | `bat` file name hint: `--file-name <value>` (for language detection on stdin)            |
-| `PG_IMAGE=false` | Disable image dispatch                                                                   |
-| `PG_DIRECTORY`   | `false` disables directory dispatch: exits `1` without output                            |
-| `PG_MARKDOWN`    | `true` forces markdown rendering (including for piped stdin); `false` disables it        |
-| `PG_INTERACTIVE` | `true` forces interactive paging via `/dev/tty` (or stderr); `false` always dumps stdout |
-| `HIGHLIGHT_LINE` | 1-based line number passed as `bat --highlight-line <value>`                             |
+| Variable            | Effect                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `PG_RAW=true`       | Skip `bat`, markdown, and image dispatch; pass the raw stream through                    |
+| `PG_FLAGS`          | Comma-separated `bat` flags replacing `bat_opts` (`,,` escapes a literal comma)          |
+| `PG_LANG`           | `bat` language override: `-l <value>`                                                    |
+| `PG_FILENAME`       | `bat` file name hint: `--file-name <value>` (for language detection on stdin)            |
+| `PG_IMAGE=false`    | Disable image dispatch                                                                   |
+| `PG_DIRECTORY`      | `false` disables directory dispatch: exits `1` without output                            |
+| `PG_MARKDOWN`       | `true` forces markdown rendering (including for piped stdin); `false` disables it        |
+| `PG_TABLE_OVERFLOW` | Override `[markdown].table_overflow`: `auto`, `wrap`, `truncate`, or `overflow`          |
+| `PG_INTERACTIVE`    | `true` forces interactive paging via `/dev/tty` (or stderr); `false` always dumps stdout |
+| `HIGHLIGHT_LINE`    | 1-based line number passed as `bat --highlight-line <value>`                             |
 
 For piped stdin, `bat` is skipped unless `PG_LANG` or `PG_FILENAME` names the content, or `PG_FLAGS` is set alongside `PG_RAW=false`.
 
@@ -86,6 +87,7 @@ Pager settings and markdown styling live in `pager.toml` in matchmaker's configu
 How markdown is rendered by `mm --doc`, `@help`, and `mm pager`. A palette for every `bat` theme ships under `matchmaker-cli/assets/markdown/`; copy its contents into `pager.toml` to switch.
 
 - `variant`: Base palette for the terminal background: `neutral` (default), `dark`, or `light`.
+- `table_overflow`: How tables handle rows wider than the available width: `auto` (default — wrap when interactive, truncate with `…` in non-interactive output such as preview panes), `wrap`, `truncate`, or `overflow` (natural width).
 - `header`, `bold`, `italic`, `inline_code`, `code_block`, `html`, `bullet`, `quote`, `link`, `link_url`: [style settings](options.md#style-settings) layered over the variant defaults.
 
 Fenced `mermaid` code blocks are drawn as Unicode box diagrams sized to the available width.

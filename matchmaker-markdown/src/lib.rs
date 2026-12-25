@@ -11,7 +11,7 @@ pub mod theme;
 pub use ext::MermaidHandler;
 pub use ext::{CodeBlockHandler, DefaultImagePlaceholder, ImagePlaceholderFormatter};
 pub use ir::DocumentIr;
-pub use renderer::{RenderOptions, Renderer};
+pub use renderer::{RenderOptions, Renderer, TableOverflow};
 pub use theme::{Color, Modifiers, Style, Theme, ThemeVariant};
 
 /// Sizing constraint for an image axis parsed from markdown metadata.
@@ -50,7 +50,14 @@ mod tests {
     use super::*;
 
     fn render(md: &str, width: Option<usize>, wrap_prose: bool) -> RenderedDocument {
-        Renderer::new(Theme::default()).render(md, &RenderOptions { width, wrap_prose })
+        Renderer::new(Theme::default()).render(
+            md,
+            &RenderOptions {
+                width,
+                wrap_prose,
+                ..RenderOptions::default()
+            },
+        )
     }
 
     /// Strip SGR sequences so tests can assert on visible layout.
@@ -222,14 +229,47 @@ mod tests {
     }
 
     #[test]
-    fn tables_fit_the_width_budget_with_ellipsis_truncation() {
-        let md = "| aaaaaaaaaa | bbbbbbbbbb |\n|---|---|\n| short | cell |\n";
+    fn tables_fit_the_width_budget_by_wrapping_cells() {
+        let md = "| aaaaaaaaaa | bbbbbbbbbb |\n|---|---|\n| alpha beta gamma | short |\n";
         let doc = render(md, Some(20), false);
         let lines: Vec<String> = doc.ansi.lines().map(plain).collect();
         assert!(lines.iter().all(|l| l.chars().count() <= 20), "{lines:?}");
-        assert!(doc.ansi.contains('…'), "{}", doc.ansi);
+        assert!(!doc.ansi.contains('…'), "{}", doc.ansi);
         assert!(lines[0].starts_with('┌') && lines[0].ends_with('┐'));
         assert!(lines.last().unwrap().starts_with('└'));
+        // Long words wrap across lines without dropping characters.
+        let joined = lines.join("\n");
+        assert!(joined.contains("alpha"), "{lines:?}");
+        assert!(joined.contains("beta"), "{lines:?}");
+        assert!(joined.contains("gamma"), "{lines:?}");
+        assert_eq!(joined.matches('a').count(), 10 + 5, "{lines:?}");
+        assert_eq!(joined.matches('b').count(), 10 + 1, "{lines:?}");
+
+        let truncated = Renderer::new(Theme::default()).render(
+            md,
+            &RenderOptions {
+                width: Some(20),
+                table_overflow: TableOverflow::Truncate,
+                ..RenderOptions::default()
+            },
+        );
+        let trunc_lines: Vec<String> = truncated.ansi.lines().map(plain).collect();
+        assert_eq!(trunc_lines.len(), 5, "{trunc_lines:?}");
+        assert!(trunc_lines.iter().all(|l| l.chars().count() <= 20));
+        assert!(truncated.ansi.contains('…'));
+
+        let overflow = Renderer::new(Theme::default()).render(
+            md,
+            &RenderOptions {
+                width: Some(20),
+                table_overflow: TableOverflow::Overflow,
+                ..RenderOptions::default()
+            },
+        );
+        let over_lines: Vec<String> = overflow.ansi.lines().map(plain).collect();
+        assert_eq!(over_lines.len(), 5, "{over_lines:?}");
+        assert!(over_lines[0].chars().count() > 20);
+        assert!(!overflow.ansi.contains('…'));
     }
 
     #[test]
@@ -290,7 +330,7 @@ mod tests {
             &md,
             &RenderOptions {
                 width: Some(40),
-                wrap_prose: false,
+                ..RenderOptions::default()
             },
         );
 
@@ -323,7 +363,7 @@ mod tests {
             md,
             &RenderOptions {
                 width: Some(40),
-                wrap_prose: false,
+                ..RenderOptions::default()
             },
         );
         assert!(doc.ansi.contains("┌"));
@@ -355,7 +395,7 @@ mod tests {
                 md,
                 &RenderOptions {
                     width: Some(60),
-                    wrap_prose: false,
+                    ..RenderOptions::default()
                 },
             );
         assert!(doc.ansi.contains("│ one │"), "{}", doc.ansi);
@@ -369,6 +409,7 @@ mod tests {
             &RenderOptions {
                 width: Some(22),
                 wrap_prose: true,
+                ..RenderOptions::default()
             },
         );
         let lines: Vec<&str> = doc.ansi.lines().collect();

@@ -43,6 +43,11 @@ copy_on_select = false
 # Base palette for the terminal background: neutral, dark, or light.
 # variant = "neutral"
 
+# How tables handle rows wider than the available width: auto (wrap
+# interactively, truncate in non-interactive/preview output), wrap, truncate,
+# or overflow (natural width).
+# table_overflow = "auto"
+
 # Style settings layered over the variant defaults; see `mm --doc options`.
 # header.fg = "#b8bb26"
 # header.modifier = "BOLD"

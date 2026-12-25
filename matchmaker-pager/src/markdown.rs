@@ -7,7 +7,7 @@ use crossterm::style::{Attribute, Color as CColor};
 use matchmaker::{config::StyleSetting, utils::style_to_crossterm};
 use matchmaker_markdown::{
     Color as MdColor, MermaidHandler, Modifiers as MdModifiers, RenderOptions, RenderedDocument,
-    Renderer, Style as MdStyle, Theme, ThemeVariant,
+    Renderer, Style as MdStyle, TableOverflow, Theme, ThemeVariant,
 };
 
 use crate::config::{MarkdownConfig, MarkdownVariant};
@@ -35,8 +35,19 @@ use minus::hooks::Hook;
 
 impl MarkdownConfig {
     /// Render markdown into ANSI terminal text along with resolved image ranges
-    /// and optional sizing metadata.
+    /// and optional sizing metadata, resolving `auto` table overflow for
+    /// interactive display.
     pub fn render(&self, md: &str, width: Option<usize>) -> RenderedDocument {
+        self.render_with_overflow(md, width, self.table_overflow.resolve(true))
+    }
+
+    /// Render markdown with an explicit [`TableOverflow`] policy.
+    pub fn render_with_overflow(
+        &self,
+        md: &str,
+        width: Option<usize>,
+        table_overflow: TableOverflow,
+    ) -> RenderedDocument {
         let mermaid = MermaidHandler;
         Renderer::new(self.to_theme())
             .with_code_handler(&mermaid)
@@ -45,6 +56,7 @@ impl MarkdownConfig {
                 &RenderOptions {
                     width,
                     wrap_prose: false,
+                    table_overflow,
                 },
             )
     }

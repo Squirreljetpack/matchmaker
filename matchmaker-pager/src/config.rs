@@ -117,6 +117,54 @@ pub enum MarkdownVariant {
     Light,
 }
 
+/// How markdown tables handle rows wider than the available width.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TableOverflowSetting {
+    /// Wrap in interactive pagers; truncate with `…` in non-interactive output
+    /// (such as preview panes).
+    #[default]
+    Auto,
+    /// Wrap cell contents across multiple lines.
+    Wrap,
+    /// Truncate cell contents to a single line with `…`.
+    Truncate,
+    /// Render tables at their natural width without constraining to terminal width.
+    Overflow,
+}
+
+impl TableOverflowSetting {
+    /// Resolve to a concrete `matchmaker_markdown::TableOverflow` for the given
+    /// interactivity mode.
+    #[cfg(feature = "markdown")]
+    #[must_use]
+    pub const fn resolve(self, interactive: bool) -> matchmaker_markdown::TableOverflow {
+        match self {
+            Self::Auto => {
+                if interactive {
+                    matchmaker_markdown::TableOverflow::Wrap
+                } else {
+                    matchmaker_markdown::TableOverflow::Truncate
+                }
+            }
+            Self::Wrap => matchmaker_markdown::TableOverflow::Wrap,
+            Self::Truncate => matchmaker_markdown::TableOverflow::Truncate,
+            Self::Overflow => matchmaker_markdown::TableOverflow::Overflow,
+        }
+    }
+
+    /// Parse a case-insensitive setting name (`auto`, `wrap`, `truncate`, `overflow`).
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "wrap" => Some(Self::Wrap),
+            "truncate" => Some(Self::Truncate),
+            "overflow" => Some(Self::Overflow),
+            _ => None,
+        }
+    }
+}
+
 /// How markdown is styled. Unset fields fall through to the palette of the
 /// chosen `variant`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -124,6 +172,10 @@ pub enum MarkdownVariant {
 pub struct MarkdownConfig {
     #[serde(deserialize_with = "cba::serde::transform::camelcase_normalized")]
     pub variant: MarkdownVariant,
+    /// How tables handle rows wider than the available width: `auto`, `wrap`,
+    /// `truncate`, or `overflow`.
+    #[serde(deserialize_with = "cba::serde::transform::camelcase_normalized")]
+    pub table_overflow: TableOverflowSetting,
     /// Headings, every level.
     pub header: matchmaker::config::StyleSetting,
     /// Bold text.

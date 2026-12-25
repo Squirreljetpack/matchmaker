@@ -3,7 +3,7 @@
 PTY-driven comparison harness and internal `matchmaker-lib` microbenchmarks.
 
 > [!NOTE]
-> 
+>
 > Do not take these as authoritative: neither are they robust to variance, nor are they representative across different machines / normal use cases.
 > Mostly, they were added (generated) out of curiosity.
 
@@ -36,3 +36,28 @@ Measures `ResultsUI::update_table` (`cold_miss` vs `row_cache` vs `is_clean`) an
 ```sh
 cargo bench -p matchmaker-lib --bench ui_and_matcher
 ```
+
+## `matchmaker-markdown` render benchmark
+
+Hand-rolled benchmark suite (`matchmaker-markdown/benches/render.rs` + deterministic
+synthetic corpora in `benches/corpus.rs`). It measures `parse` (pulldown-cmark floor),
+`render_ir`, `into_rendered`, and full `render` at width `Some(80)` across prose,
+nested lists, code blocks, tables (wrap/truncate/overflow), wide tables, images,
+mixed documents, `README.md`/`CHANGELOG.md` when present, and a separate mermaid case.
+Each stage auto-scales its iteration count to ~350 ms and reports median/min/p95
+microseconds plus input MB/s:
+
+```sh
+cargo bench -p matchmaker-markdown --bench render
+```
+
+Pass an optional substring filter to run matching case names only, or use `--dump DIR`
+to write `DIR/<case>.ansi` and `DIR/<case>.images` (Debug-formatted images, one per
+line) for output-equivalence checks without timing:
+
+```sh
+cargo bench -p matchmaker-markdown --bench render -- tables
+cargo bench -p matchmaker-markdown --bench render -- --dump /tmp/mdbench-dump
+```
+
+Set `MDBENCH_TIME_MS` to override the per-stage target duration.

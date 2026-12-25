@@ -190,6 +190,13 @@ where
 
         debug!("TUI area: {area}");
 
+        // A fullscreen viewport calls `Backend::size()` in `Terminal::with_options`,
+        // re-reading the real terminal (`Ok((0, 0))` in headless builds) and
+        // discarding the fallback area. Pin the test backend to the resolved area.
+        if config.stream == IoStream::Test {
+            options.viewport = Viewport::Fixed(area);
+        }
+
         let terminal = Terminal::with_options(backend, options)?;
         Ok(Self {
             terminal,

@@ -29,6 +29,7 @@ pub struct DisplayUI {
     dirty: bool,
     table: Vec<Vec<Text<'static>>>,
     cached_result_widths: ResultWidths,
+    pub right_align_last: bool,
 }
 
 impl DisplayUI {
@@ -310,7 +311,7 @@ impl DisplayUI {
                 let row = Row::new(cells).style(self.config.style).height(row_h);
                 rows.push(row);
             } else {
-                let cells: Vec<Cell> = row_cells
+                let mut cell_texts: Vec<Text<'static>> = row_cells
                     .iter()
                     .enumerate()
                     .filter_map(|(i, text)| {
@@ -323,9 +324,16 @@ impl DisplayUI {
                             |t| t.style(self.config.style),
                         );
 
-                        Some(Cell::from(cell_text))
+                        Some(cell_text)
                     })
                     .collect();
+
+                if self.right_align_last && cell_texts.len() > 1 {
+                    cell_texts.last_mut().unwrap().alignment =
+                        Some(ratatui::layout::Alignment::Right);
+                }
+
+                let cells: Vec<Cell> = cell_texts.into_iter().map(Cell::from).collect();
 
                 let mut row = Row::new(cells).height(row_h);
                 if is_content_row
@@ -760,5 +768,23 @@ mod tests {
             display.get_interaction(2, 1),
             Some("text_action".to_string())
         );
+    }
+
+    #[test]
+    fn test_right_align_last_header() {
+        use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget};
+
+        let mut display = DisplayUI::default();
+        display.right_align_last = true;
+        display.header_table(vec![vec![Line::from("col1"), Line::from("col2")]]);
+        display.update_width(20);
+
+        let (table, _) = display.make_display((0, 1, vec![5, 14]));
+        let mut buf = Buffer::empty(Rect::new(0, 0, 20, 1));
+        Widget::render(table, Rect::new(0, 0, 20, 1), &mut buf);
+
+        let row: String = (0..20).map(|x| buf[(x, 0)].symbol()).collect();
+        assert!(row.starts_with("col1"), "row={row:?}");
+        assert!(row.ends_with("col2"), "row={row:?}");
     }
 }

@@ -269,7 +269,9 @@ impl<T: SSS, D: 'static> PickerUI<T, D> {
         let mut results = ResultsUI::new(results_config);
         results.init(&mut worker);
 
-        let header = DisplayUI::new(header_config);
+        let mut header = DisplayUI::new(header_config);
+        header.right_align_last =
+            results.config.right_align_last && !results.config.stacked_columns;
 
         Self {
             results,

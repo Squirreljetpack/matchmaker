@@ -1118,8 +1118,19 @@ fn render_display(
     if !ui.show {
         return;
     }
-    let widths = results_ui.width_limits().to_vec();
+    let mut widths = results_ui.width_limits().to_vec();
     let result_frame = results_ui.frame(preview_side);
+
+    if ui.right_align_last && !results_ui.config.stacked_columns {
+        let remaining = results_ui
+            .available_width()
+            .saturating_sub(widths.iter().copied().sum::<u16>());
+        if remaining > 0
+            && let Some(last) = widths.iter_mut().rfind(|&&mut w| w > 0)
+        {
+            *last += remaining;
+        }
+    }
 
     let (widget, full_width) = ui.make_display((
         results_ui.indentation() as u16 + result_frame.left(),

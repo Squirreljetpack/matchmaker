@@ -1246,7 +1246,6 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
             warn!("UI too small, hiding preview");
             preview_ui.show(false);
             preview_side = None;
-            // iteration 0 is the first pass: a preview that never fit stays silent
             if state.iteration != 0 {
                 state.insert(Event::PreviewDisabled);
             }

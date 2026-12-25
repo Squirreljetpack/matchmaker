@@ -79,9 +79,11 @@ impl ResultsUI {
             self.cursor = self.cursor.min(mc.saturating_sub(1) as u16);
         }
 
-        if self.needs_new_width_limits() {
-            self.update_width_limits();
-        }
+        let widths_changed = if self.needs_new_width_limits() {
+            self.update_width_limits()
+        } else {
+            false
+        };
 
         if self.cursor_moved.is_some() {
             self.bottom_clip = 0;
@@ -366,7 +368,7 @@ impl ResultsUI {
 
         _info!(rows.len());
 
-        // Section 5.5: Compute preferred widths for next pass from collected data
+        // Section 7: Compute preferred widths for next pass from collected data
         // if we needed redraw table, its because row changed
         self.row_cache.swap(0, 1);
         self.row_cache[1].clear();
@@ -375,9 +377,10 @@ impl ResultsUI {
             self.prepare_max_widths();
             let max_w_sum: u16 = self.max_widths.iter().sum();
             let current_w: u16 = self.width_limits().iter().sum();
+            let non_zero_max_cols = self.max_widths.iter().filter(|&&w| w > 0).count();
             // i.e. if we have two short columns and suddenly jump to bottom where their texts are long
-            let overflow =
-                max_w_sum > self.available_width() && current_w <= self.available_width();
+            let overflow = max_w_sum > self.available_width_for_cols(non_zero_max_cols)
+                && current_w <= self.available_width();
             let new_col = self
                 .max_widths
                 .iter()
@@ -394,37 +397,44 @@ impl ResultsUI {
         // width limits yet (first pass after a resize). Returns `true` if
         // the new preferred widths differ from the current ones, in which
         // case the width limits need to be recomputed.
-        let mut width_limits_from_buffer = Some(false);
-        if self.changed[3] {
-            width_limits_from_buffer = self.try_apply_max_widths_into_width_buffer();
-        }
-
-        match width_limits_from_buffer {
-            Some(true) => {
-                if !self.widths_buffer_matches_limits() {
-                    self.changed[2] = true;
-                } else {
-                    // skip_allocation will not run to consume it so we clear here
-                    self.widths_buffer.clear();
-                }
+        // Skip recomputing when `update_width_limits()` just changed widths on
+        // this pass (unless `changed[1]` signalled a worker sync) so post-wrap
+        // row-count changes cannot feed back into an oscillation loop.
+        if widths_changed && !self.changed[1] {
+            self.widths_buffer.clear();
+        } else {
+            let mut width_limits_from_buffer = Some(false);
+            if self.changed[3] {
+                width_limits_from_buffer = self.try_apply_max_widths_into_width_buffer();
             }
-            // no change/insufficient data for preferred_width update
-            None => {}
-            // prep preferred widths, if they changed, signal that width_limits need updating
-            Some(false) => {
-                _info!(
-                    self.changed[1];
-                    self.preferred_widths.is_empty();
-                    self.width_limits.is_empty();
-                    wrap_condition
-                );
-                if (self.changed[1]
-                    || self.preferred_widths.is_empty()
-                    || self.width_limits.is_empty()
-                    || wrap_condition)
-                    && self.update_preferred_widths()
-                {
-                    self.changed[2] = true;
+
+            match width_limits_from_buffer {
+                Some(true) => {
+                    if !self.widths_buffer_matches_limits() {
+                        self.changed[2] = true;
+                    } else {
+                        // skip_allocation will not run to consume it so we clear here
+                        self.widths_buffer.clear();
+                    }
+                }
+                // no change/insufficient data for preferred_width update
+                None => {}
+                // prep preferred widths, if they changed, signal that width_limits need updating
+                Some(false) => {
+                    _info!(
+                        self.changed[1];
+                        self.preferred_widths.is_empty();
+                        self.width_limits.is_empty();
+                        wrap_condition
+                    );
+                    if (self.changed[1]
+                        || self.preferred_widths.is_empty()
+                        || self.width_limits.is_empty()
+                        || wrap_condition)
+                        && self.update_preferred_widths()
+                    {
+                        self.changed[2] = true;
+                    }
                 }
             }
         }
@@ -446,7 +456,7 @@ impl ResultsUI {
             return;
         }
 
-        // Section 7: Table assembly.
+        // Section 8: Table assembly.
         // Rows and row_data are already in display order; all styling is
         // applied inside `get_row`.
         let mut final_rows: Vec<Row> = rows;
@@ -467,7 +477,7 @@ impl ResultsUI {
             final_rows.insert(0, Row::new(vec![vec![]]).height(self.pad_top));
         }
 
-        // Section 8: Final Table layout construction.
+        // Section 9: Final Table layout construction.
         let mut table = Table::new(final_rows, self.widths.clone())
             .column_spacing(self.config.column_spacing.0);
 

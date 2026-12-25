@@ -260,11 +260,11 @@ impl State {
         changed
     }
 
-    /// Emit PreviewChange event on change to visible
+    /// Emit PreviewChange event on visibility change
     pub(crate) fn update_preview_visible(&mut self, preview_ui: &PreviewUI) -> bool {
         let visible = preview_ui.visible();
         let changed = self.preview_visible.cmp_replace(visible);
-        if changed && visible {
+        if changed {
             self.insert(Event::PreviewChange);
         }
         changed

@@ -827,7 +827,6 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         });
     }
 
-    // a manual open the layout cannot honour explains itself
     mm.register_event_handler(Event::PreviewDisabled, |state, _| {
         let Some(vertical) = state.preview_ui.as_ref().map(|p| p.is_vertical()) else {
             return;

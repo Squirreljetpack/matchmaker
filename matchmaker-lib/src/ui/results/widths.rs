@@ -33,9 +33,10 @@ impl ResultsUI {
             }
         }
 
+        let avail = self.available_width_for_cols(non_zero_count);
         if non_zero_count == 1 {
             let idx = single_col.unwrap();
-            self.widths_buffer[idx] = self.widths_buffer[idx].min(self.available_width());
+            self.widths_buffer[idx] = self.widths_buffer[idx].min(avail);
         } else {
             // Apply column width overrides to columns with non-zero width
             for (w, &override_w) in self
@@ -50,7 +51,7 @@ impl ResultsUI {
         }
 
         let sum: u16 = self.widths_buffer.iter().sum();
-        if sum > self.available_width() {
+        if sum > avail {
             self.widths_buffer.clear();
             Some(false)
         } else {
@@ -249,9 +250,10 @@ impl ResultsUI {
     }
 
     /// Set self.width_limits using self.preferred_widths.
-    /// Also sets self.widths: the rendered table column widths
+    /// Also sets self.widths: the rendered table column widths.
+    /// Returns whether `self.width_limits` changed.
     /// no-op: if row_cache[0] or preferred_widths are not populated
-    pub(super) fn update_width_limits(&mut self) {
+    pub(super) fn update_width_limits(&mut self) -> bool {
         let skip_allocation = !self.widths_buffer.is_empty();
         if self.config.stacked_columns {
             let default = self.width.saturating_sub(self.indentation() as u16);
@@ -269,7 +271,7 @@ impl ResultsUI {
             self.update_width_limits_into_width_buffer(skip_allocation);
             self.max_widths.clear();
             if self.widths_buffer.is_empty() {
-                return;
+                return false;
             }
             self.expand_width_limits_in_buffer();
 
@@ -325,6 +327,8 @@ impl ResultsUI {
                 _info!(self.widths);
             }
         }
+
+        changed
     }
 
     /// Calculate column width limits that fit within the available content width.
@@ -372,17 +376,12 @@ impl ResultsUI {
             return;
         }
 
-        // update temporarily for accurate available_width
-        let new: Vec<_> = self
-            .max_widths
-            .iter()
-            .cloned()
-            .filter(|x| *x != 0)
-            .collect();
-        if new.len() != self.widths.len() {
-            self.widths = new;
-        }
-        let available_width = self.available_width();
+        let col_count = if skip_allocation {
+            self.widths_buffer.iter().filter(|&&w| w > 0).count()
+        } else {
+            active_cols.len()
+        };
+        let available_width = self.available_width_for_cols(col_count);
         let min_width = self.config.min_width;
         let min_width_from_cols = self.config.min_width_from_cols;
         let column_name_widths = &self.column_name_widths;

@@ -367,9 +367,14 @@ impl ResultsUI {
     }
 
     pub fn available_width(&self) -> u16 {
+        self.available_width_for_cols(self.widths.len())
+    }
+
+    pub(crate) fn available_width_for_cols(&self, visible_col_count: usize) -> u16 {
+        let spacing = self.config.column_spacing.0 * (visible_col_count.saturating_sub(1) as u16);
         self.width
             .saturating_sub(self.indentation() as u16)
-            .saturating_sub(self.column_spacing_width())
+            .saturating_sub(spacing)
     }
 
     pub fn column_spacing_width(&self) -> u16 {
@@ -649,5 +654,55 @@ mod tests {
             assert_eq!(results.preferred_widths.len(), 3);
             assert!(results.widths_buffer.is_empty());
         }
+    }
+
+    #[test]
+    fn wrapped_height_feedback_cycle_settles() {
+        type RowItem = (&'static str, &'static str, &'static str);
+        let mut worker = Worker::<RowItem, ()>::new(
+            [
+                Column::new("name", |r: &RowItem, _: &()| Text::from(r.0)),
+                Column::new("image", |r: &RowItem, _: &()| Text::from(r.1)),
+                Column::new("state", |r: &RowItem, _: &()| Text::from(r.2)),
+            ],
+            0,
+        );
+        let injector = worker.nucleo.injector();
+        for item in [
+            ("twelve_chars", "eighteen_chars_img", "state"),
+            ("nineteen_chars_name", "twelve_chars", "state"),
+            ("nineteen_chars_name", "twelve_chars", "state"),
+        ] {
+            injector.push(item, |r, cols| {
+                cols[0] = r.0.into();
+                cols[1] = r.1.into();
+                cols[2] = r.2.into();
+            });
+        }
+        drop(injector);
+        while worker.nucleo.tick(10).running {}
+
+        let config = ResultsConfig {
+            wrap: true,
+            min_width_from_cols: true,
+            ..Default::default()
+        };
+
+        let mut results = ResultsUI::new(config);
+        results.init(&mut worker);
+
+        let selector = Selector::new();
+        let mut m = matcher();
+        // width = 39 => available_width = 39 - 2 (prefix) - 2 (spacing) = 35
+        results.update_dimensions(Rect::new(0, 0, 39, 3), None);
+
+        // Pass 1 gathers raw widths; Pass 2 applies width_limits and settles without cycling.
+        results.update_table(&mut worker, &selector, &mut m);
+        results.update_table(&mut worker, &selector, &mut m);
+        assert!(
+            !results.is_dirty(),
+            "width recomputation should settle on pass 2 instead of spinning"
+        );
+        assert!(!results.width_limits.is_empty());
     }
 }

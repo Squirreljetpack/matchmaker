@@ -17,7 +17,8 @@ mm --doc options
 mm --doc binds
 mm --doc template
 # dump configuration
-mm -o <preset_path> --dump-config | cat
+mm config check
+mm config dump | cat
 ```
 
 If the request is ambiguous, clarify the input source, accepted output, target platforms, and whether the preset may modify files or execute destructive commands before writing it. You may be able to list existing presets on the user's system with `mm preset --list` and use them as examples.

@@ -24,13 +24,13 @@ use crate::{
 
 use cba::{
     _wbog,
-    bait::{OptionExt, ResultExt, TransformExt},
+    bait::{ResultExt, TransformExt},
     bo::{
         MapReaderError, load_type_or_default, map_chunks, map_reader_lines, read_to_chunks,
         write_str,
     },
     bog::BogOkExt,
-    ebog, ibog, prints, wbog,
+    ebog, prints, wbog,
 };
 use cba::{
     bo::load_type,
@@ -58,30 +58,10 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         exit(0);
     }
 
-    let dump_config = cli.dump_config;
-
-    let cfg_path = if let Some(p) = &cli.config {
-        Path::new(p)
-    } else {
-        default_config_path()
-    };
-
-    if dump_config && std::io::stdout().is_terminal() {
-        // if stdout: dump the default cfg with comments if not existing
-        if !cfg_path.exists() {
-            write_str(cfg_path, crate::config::DEFAULT_CONFIG)?;
-            ibog!("Config written to {cfg_path:?}");
-        }
-        let pager_path = matchmaker_pager::pager_config_path();
-        if !pager_path.exists() {
-            write_str(&pager_path, include_str!("../assets/pager.toml"))?;
-            ibog!("Pager config written to {pager_path:?}");
-        }
-        exit(0)
-    }
+    let cfg_path = default_config_path();
 
     #[cfg(debug_assertions)]
-    if cli.config.is_none() {
+    {
         #[cfg(target_os = "windows")]
         write_str(cfg_path, include_str!("../assets/win.dev.toml")).unwrap();
 
@@ -89,11 +69,7 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         write_str(cfg_path, include_str!("../assets/dev.toml")).unwrap();
     }
 
-    let mut config: Config = if cli.config.is_some() {
-        load_type(cfg_path, |s| toml::from_str(s))._ebog().or_exit()
-    } else {
-        load_type_or_default(cfg_path, None, |s| toml::from_str(s))
-    };
+    let mut config: Config = load_type_or_default(cfg_path, None, |s| toml::from_str(s));
     // check config
     if config.base.is_some() {
         wbog!("'base' field is not supported in the main config.");
@@ -121,10 +97,10 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
         .first()
         .is_some_and(|(_, o)| o.base.as_ref().is_some_and(|s| s.as_os_str().is_empty()));
 
-    // Apply the default file-picker preset when running without `--config`, with
-    // no `-o` overrides, or with a leading patch, so presets and `--config` files
-    // never inherit its columns, start command, abort_empty, or file previewer.
-    if cli.config.is_none() && (overrides.is_empty() || patch_first) {
+    // Apply the default file-picker preset when running with no `-o` overrides
+    // or with a leading patch, so presets never inherit its columns, start
+    // command, abort_empty, or file previewer.
+    if overrides.is_empty() || patch_first {
         let preset: PartialConfig = toml::from_str(crate::config::DEFAULT_PRESET)
             .expect("embedded default preset must parse");
         config.apply(preset);
@@ -205,15 +181,6 @@ pub fn enter(cli: Cli, partial: Option<PartialConfig>) -> anyhow::Result<Config>
 
     if cli.fullscreen {
         config.tui.layout = None;
-    }
-
-    if dump_config {
-        let contents = toml::to_string_pretty(&config).expect("failed to serialize to TOML");
-
-        // if piped: dump the current cfg
-        std::io::Write::write_all(&mut std::io::stdout(), contents.as_bytes())?;
-
-        exit(0);
     }
 
     // check binds
@@ -574,6 +541,10 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         base: _,
     } = config;
 
+    crate::set_clipboard_config(matchmaker::config::ClipboardConfig {
+        osc52,
+        copy_trailing_newline,
+    });
     tui.preserve_tty_mode = true;
 
     // -------- determine command ------------

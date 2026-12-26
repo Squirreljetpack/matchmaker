@@ -15,14 +15,12 @@ _mm() {
 
     local context curcontext="$curcontext" state line
     _arguments "${_arguments_options[@]}" : \
-'--config=[]:PATH:_files' \
 '*-o+[Paths without a toml extension refer to a preset]:PATH:_files' \
 '*--override=[Paths without a toml extension refer to a preset]:PATH:_files' \
 '-C+[Context lines rolled into each item]:N:_default' \
 '--list=[Test a preset (see \`mm --doc other\`)]::N@ALIAS | N-M | N:TEMPLATE | TEMPLATE:_default' \
 '-d+[Display built-in documentation]:DOC:(options binds template execute other pager image)' \
 '--doc=[Display built-in documentation]:DOC:(options binds template execute other pager image)' \
-'--dump-config[If piped, outputs the current configuration. Otherwise, writes the default settings to disk]' \
 '-F[Run in fullscreen]' \
 '--test-keys[]' \
 '--last-key[Print the last key pressed in the last \`mm\` run]' \
@@ -42,10 +40,49 @@ _mm() {
         (( CURRENT += 1 ))
         curcontext="${curcontext%:*:*}:mm-command-$line[2]:"
         case $line[2] in
-            (preset)
+            (config)
+_arguments "${_arguments_options[@]}" : \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+":: :_mm__subcmd__config_commands" \
+"*::: :->config" \
+&& ret=0
+
+    case $state in
+    (config)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:mm-config-command-$line[1]:"
+        case $line[1] in
+            (paths)
+_arguments "${_arguments_options[@]}" : \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+&& ret=0
+;;
+(dump)
+_arguments "${_arguments_options[@]}" : \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+'(-v)*-q[Reduce the verbosity level]' \
+'(-q)*-v[Increase the verbosity level]' \
+'--help[]' \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(preset)
 _arguments "${_arguments_options[@]}" : \
 '--download=[Download all presets from GitHub, or a specific subfolder / preset file]::FOLDER:_default' \
-'--config=[]:PATH:_files' \
 '(--download)--list[List installed presets]' \
 '(-v)*-q[Reduce the verbosity level]' \
 '(-q)*-v[Increase the verbosity level]' \
@@ -55,7 +92,6 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (image)
 _arguments "${_arguments_options[@]}" : \
-'--config=[]:PATH:_files' \
 '(-v)*-q[Reduce the verbosity level]' \
 '(-q)*-v[Increase the verbosity level]' \
 '--help[]' \
@@ -65,7 +101,6 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (pager)
 _arguments "${_arguments_options[@]}" : \
-'--config=[]:PATH:_files' \
 '(-v)*-q[Reduce the verbosity level]' \
 '(-q)*-v[Increase the verbosity level]' \
 '--help[]' \
@@ -80,11 +115,36 @@ esac
 (( $+functions[_mm_commands] )) ||
 _mm_commands() {
     local commands; commands=(
+'config:Inspect, validate, or dump configuration files' \
 'preset:List, download, or resolve presets' \
 'image:Print the token for an image for use with the preview image protocol' \
 'pager:built-in pager (see \`mm --doc pager\`)' \
     )
     _describe -t commands 'mm commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__config_commands] )) ||
+_mm__subcmd__config_commands() {
+    local commands; commands=(
+'paths:Show resolved configuration paths' \
+'dump:Write default templates (TTY) or print resolved config (piped)' \
+'check:Validate config.toml and pager.toml' \
+    )
+    _describe -t commands 'mm config commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__config__subcmd__check_commands] )) ||
+_mm__subcmd__config__subcmd__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm config check commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__config__subcmd__dump_commands] )) ||
+_mm__subcmd__config__subcmd__dump_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm config dump commands' commands "$@"
+}
+(( $+functions[_mm__subcmd__config__subcmd__paths_commands] )) ||
+_mm__subcmd__config__subcmd__paths_commands() {
+    local commands; commands=()
+    _describe -t commands 'mm config paths commands' commands "$@"
 }
 (( $+functions[_mm__subcmd__image_commands] )) ||
 _mm__subcmd__image_commands() {

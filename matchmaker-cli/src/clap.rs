@@ -47,18 +47,10 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    #[arg(long, value_name = "PATH", global = true)]
-    pub config: Option<PathBuf>,
-
     /// Paths without a toml extension refer
     /// to a preset.
     #[arg(long, short, value_name = "PATH")]
     pub r#override: Vec<PathBuf>,
-
-    /// If piped, outputs the current configuration.
-    /// Otherwise, writes the default settings to disk.
-    #[arg(long)]
-    pub dump_config: bool,
 
     /// Run in fullscreen
     #[arg(short = 'F')]
@@ -99,9 +91,25 @@ pub struct Cli {
     pub doc: Option<Doc>,
 }
 
+#[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum ConfigCmd {
+    /// Show resolved configuration paths.
+    Paths,
+    /// Write default templates (TTY) or print resolved config (piped).
+    Dump,
+    /// Validate config.toml and pager.toml.
+    Check,
+}
+
 // Standalone modes invoked at subcommand position (`mm <COMMAND> ...`).
 #[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    /// Inspect, validate, or dump configuration files.
+    Config {
+        #[command(subcommand)]
+        cmd: Option<ConfigCmd>,
+    },
+
     /// List, download, or resolve presets.
     #[command(arg_required_else_help = true)]
     Preset {
@@ -145,7 +153,7 @@ fn is_opt(arg: &str, flag: &str) -> bool {
 }
 
 impl Cli {
-    const SUBCOMMANDS: &[&str] = &["pager", "image", "preset"];
+    const SUBCOMMANDS: &[&str] = &["pager", "image", "preset", "config"];
 
     /// Separate `mm` clap flags from inline `config_args` overrides.
     fn partition_clap_args(args: Vec<OsString>) -> (Vec<OsString>, Vec<OsString>) {
@@ -194,7 +202,6 @@ impl Cli {
             try_parse!("list", "--");
 
             // Options with values
-            try_parse!("config", "--");
             try_parse!("verbosity", "--");
             try_parse!("override", "--");
             try_parse!("o", "-");
@@ -203,7 +210,6 @@ impl Cli {
 
             // Flags
             if [
-                "--dump-config",
                 "--test-keys",
                 "--last-key",
                 "--no-read",
@@ -389,8 +395,8 @@ mod tests {
         assert_eq!(rest, vec!["mm.theme=fzf"]);
 
         // A flag-like word is not the mode, so the flag keeps its own value.
-        let (clap_args, rest) = partition(&["--list", "--config", "c.toml"]);
-        assert_eq!(clap_args, vec!["--list", "--config", "c.toml"]);
+        let (clap_args, rest) = partition(&["--list", "-o", "c.toml"]);
+        assert_eq!(clap_args, vec!["--list", "-o", "c.toml"]);
         assert_eq!(rest, Vec::<&str>::new());
 
         // An empty mode keeps the following words as inline overrides.
@@ -405,8 +411,8 @@ mod tests {
 
     #[test]
     fn matcher_args_still_partition() {
-        let (clap_args, rest) = partition(&["--config", "c.toml", "binds.quit=q", "echo", "hi"]);
-        assert_eq!(clap_args, vec!["--config", "c.toml"]);
+        let (clap_args, rest) = partition(&["-o", "c.toml", "binds.quit=q", "echo", "hi"]);
+        assert_eq!(clap_args, vec!["-o", "c.toml"]);
         assert_eq!(rest, vec!["binds.quit=q", "echo", "hi"]);
     }
 

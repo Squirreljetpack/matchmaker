@@ -411,22 +411,19 @@ pub fn guess_editor_cmd() -> &'static str {
 /// `options` are the positional arguments that followed the path, written as
 /// `<MM_IMAGE>` header options (`hfit=fill:16 vfit=crop zoom=1.5`). The ones the
 /// viewer understands are applied; the rest are dropped.
-///
-/// `config_path` is `--config` when given, so the viewer honours the configured
-/// image protocol and pager settings.
-pub fn handle_image(path: &Path, options: &[String], config_path: Option<&Path>) -> ! {
+pub fn handle_image(path: &Path, options: &[String]) -> ! {
     #[cfg(feature = "image")]
     {
         matchmaker_pager::image::handle_image(
             path,
             options,
-            image_protocol(config_path),
+            image_protocol(),
             matchmaker_pager::pager_cfg(),
         )
     }
     #[cfg(not(feature = "image"))]
     {
-        let _ = (path, options, config_path);
+        let _ = (path, options);
         exit(matchmaker_pager::EXIT_NO_IMAGE_SUPPORT);
     }
 }
@@ -438,8 +435,8 @@ pub fn handle_image(path: &Path, options: &[String], config_path: Option<&Path>)
 /// everything it cannot show, and a warning would end up on the screen the
 /// pager is about to own.
 #[cfg(feature = "image")]
-fn image_protocol(config_path: Option<&Path>) -> matchmaker::config::ImageProtocol {
-    let path = config_path.unwrap_or_else(|| crate::paths::default_config_path());
+fn image_protocol() -> matchmaker::config::ImageProtocol {
+    let path = crate::paths::default_config_path();
     cba::bo::load_type(path, |s| toml::from_str::<crate::config::Config>(s))
         .ok()
         .map_or(matchmaker::config::ImageProtocol::Auto, |config| {

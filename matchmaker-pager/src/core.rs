@@ -6,7 +6,7 @@ use std::{
     io::{self, BufRead, BufReader, Cursor, Read, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
-    sync::{Arc, Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, OnceLock, atomic::AtomicBool},
     thread,
     time::{Duration, Instant},
 };
@@ -29,10 +29,24 @@ use minus::{LineNumbers, Pager, hooks::Hook, input::InputEvent};
 #[cfg(feature = "minus")]
 pub type CopyFn = Arc<dyn Fn(&str) + Send + Sync>;
 
-/// The clipboard writer used when the caller does not inject one: OSC 52 with
+#[cfg(feature = "minus")]
+static DEFAULT_COPY_FN: OnceLock<CopyFn> = OnceLock::new();
+
+/// Install a process-wide default clipboard writer used by [`configure_pager`]
+/// and all pager entry points when no explicit callback is passed.
+#[cfg(feature = "minus")]
+pub fn set_default_copy_fn(copy_fn: CopyFn) {
+    let _ = DEFAULT_COPY_FN.set(copy_fn);
+}
+
+/// The clipboard writer used when the caller does not inject one: the
+/// process-wide hook set via [`set_default_copy_fn`], otherwise OSC 52 with
 /// the `osc52` feature, otherwise a no-op.
 #[cfg(feature = "minus")]
 pub(crate) fn default_copy_fn() -> CopyFn {
+    if let Some(copy_fn) = DEFAULT_COPY_FN.get() {
+        return Arc::clone(copy_fn);
+    }
     #[cfg(feature = "osc52")]
     return Arc::new(|text: &str| {
         let _ = crate::osc52::set_host_clipboard_universal(text);

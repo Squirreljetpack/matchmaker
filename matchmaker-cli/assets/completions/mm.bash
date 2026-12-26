@@ -16,6 +16,9 @@ _mm() {
             ",$1")
                 cmd="mm"
                 ;;
+            mm,config)
+                cmd="mm__subcmd__config"
+                ;;
             mm,image)
                 cmd="mm__subcmd__image"
                 ;;
@@ -25,6 +28,15 @@ _mm() {
             mm,preset)
                 cmd="mm__subcmd__preset"
                 ;;
+            mm__subcmd__config,check)
+                cmd="mm__subcmd__config__subcmd__check"
+                ;;
+            mm__subcmd__config,dump)
+                cmd="mm__subcmd__config__subcmd__dump"
+                ;;
+            mm__subcmd__config,paths)
+                cmd="mm__subcmd__config__subcmd__paths"
+                ;;
             *)
                 ;;
         esac
@@ -32,16 +44,12 @@ _mm() {
 
     case "${cmd}" in
         mm)
-            opts="-o -F -C -q -v -d -V --config --override --dump-config --test-keys --last-key --no-read --list --doc --help --version preset image pager"
+            opts="-o -F -C -q -v -d -V --override --test-keys --last-key --no-read --list --doc --help --version config preset image pager"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                --config)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
                 --override)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
@@ -73,17 +81,69 @@ _mm() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        mm__subcmd__image)
-            opts="-q -v --config --help"
+        mm__subcmd__config)
+            opts="-q -v --help paths dump check"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                --config)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
+                *)
+                    COMPREPLY=()
                     ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__config__subcmd__check)
+            opts="-q -v --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__config__subcmd__dump)
+            opts="-q -v --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__config__subcmd__paths)
+            opts="-q -v --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        mm__subcmd__image)
+            opts="-q -v --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
                 *)
                     COMPREPLY=()
                     ;;
@@ -92,16 +152,12 @@ _mm() {
             return 0
             ;;
         mm__subcmd__pager)
-            opts="-q -v --config --help"
+            opts="-q -v --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                --config)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
                 *)
                     COMPREPLY=()
                     ;;
@@ -110,17 +166,13 @@ _mm() {
             return 0
             ;;
         mm__subcmd__preset)
-            opts="-q -v --list --download --config --help"
+            opts="-q -v --list --download --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
                 --download)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                --config)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;

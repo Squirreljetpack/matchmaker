@@ -31,7 +31,7 @@ pub use config::{MarkdownConfig, MarkdownVariant, PagerConfig, pager_cfg, pager_
 #[cfg(feature = "minus")]
 pub use core::{
     CopyFn, build_input_register, configure_pager, configure_pager_with, configure_tty_sink,
-    minus_page, minus_text,
+    minus_page, minus_text, set_default_copy_fn,
 };
 pub use core::{
     PagerOpts, external_pager, external_text, minus_available, page_child, page_file, page_reader,

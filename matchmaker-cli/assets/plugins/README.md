@@ -59,7 +59,7 @@ Review remote instructions before installing them in an environment where the ag
 - Python `-c` presets, `shlex.split`, raw-string injection, and TOML literal-string pitfalls
 - `MM_OVERRIDE` and preset-local helper scripts
 - Safe file updates, stdout/stderr separation, portability, and idempotency
-- Non-interactive checks with `mm --doc`, `mm --dump-config`, and `mm --list`
+- Non-interactive checks with `mm --doc`, `mm config check`, `mm config dump`, and `mm --list`
 
 ## References
 

@@ -23,6 +23,41 @@ use crate::{
     utils::text::wrapped_line_height,
 };
 
+/// Find the earliest start index in `body_range` whose wrapped visual height
+/// fits within `needed` rows under `Paragraph::wrap(Wrap { trim: false })`,
+/// always including at least the final line when `body_range` is non-empty.
+fn tail_wrap_start(
+    lines: &PreviewLinesRef<'_>,
+    body_range: std::ops::Range<usize>,
+    width: u16,
+    needed: usize,
+) -> usize {
+    if needed == 0 || body_range.is_empty() {
+        return body_range.end;
+    }
+    let body_end = body_range.end;
+    let mut total = 0;
+    let mut start = body_end;
+    for idx in body_range.rev() {
+        let Some(line) = lines.get(idx) else {
+            continue;
+        };
+        let rows = Paragraph::new(line.clone())
+            .wrap(Wrap { trim: false })
+            .line_count(width)
+            .max(1);
+        if total + rows > needed && start < body_end {
+            break;
+        }
+        total += rows;
+        start = idx;
+        if total >= needed {
+            break;
+        }
+    }
+    start
+}
+
 /// Whether the `show` condition allows the preview at this ui size. Whether
 /// the pane fits is decided after layout.
 fn show_allowed(show: ShowCondition, side: Side, [ui_width, ui_height]: [u16; 2]) -> bool {
@@ -880,17 +915,40 @@ impl PreviewUI {
                 last_evicted = evicted;
                 last_count = rl;
 
+                let width = self.area.width;
+                let tail_wrap = initial_tail
+                    && !attained_target
+                    && !image_on_screen
+                    && self.config.wrap
+                    && width > 0;
+                let skip = initial_offset
+                    .filter(|&s| s < 0)
+                    .map_or(0, |s| s.unsigned_abs());
+                let header_take = initial_header_lines.min(height).min(rl);
+                let header_end = (range.start + header_take).min(range.end);
+                let tail_end = range.end.saturating_sub(skip).max(header_end);
+
                 let mut render_offset = offset;
                 if initial_tail && !attained_target && !image_on_screen {
-                    let header_count = initial_header_lines.min(height);
-                    let remaining_lines = rl.saturating_sub(header_count);
-                    let remaining_space = height.saturating_sub(header_count);
-
-                    render_offset = remaining_lines.saturating_sub(remaining_space);
-                    if let Some(s) = initial_offset
-                        && s < 0
-                    {
-                        render_offset = render_offset.saturating_sub(s.unsigned_abs());
+                    if tail_wrap {
+                        let header_rows = if header_take > 0 {
+                            Paragraph::new(lines.slice_cloned(range.start..header_end))
+                                .wrap(Wrap { trim: false })
+                                .line_count(width)
+                        } else {
+                            0
+                        };
+                        let needed = height.saturating_sub(header_rows);
+                        let tail_start =
+                            tail_wrap_start(&lines, header_end..tail_end, width, needed);
+                        render_offset = tail_start.saturating_sub(header_end);
+                    } else {
+                        let header_count = initial_header_lines.min(height);
+                        let remaining_lines = rl.saturating_sub(header_count);
+                        let remaining_space = height.saturating_sub(header_count);
+                        render_offset = remaining_lines
+                            .saturating_sub(remaining_space)
+                            .saturating_sub(skip);
                     }
 
                     if offset != 0 {
@@ -922,17 +980,17 @@ impl PreviewUI {
                         let end = start.saturating_add(height).min(range.end);
                         visible.extend(lines.slice_cloned(start..end));
                     } else {
-                        let header_take = initial_header_lines.min(height).min(rl);
-                        let header_end = (range.start + header_take).min(range.end);
                         visible.extend(lines.slice_cloned(range.start..header_end));
-
-                        let second_count = height.saturating_sub(initial_header_lines);
-                        if second_count > 0 {
-                            let start = (range.start + header_take)
-                                .saturating_add(render_offset)
-                                .min(range.end);
-                            let end = start.saturating_add(second_count).min(range.end);
-                            visible.extend(lines.slice_cloned(start..end));
+                        if tail_wrap && !attained_target {
+                            let start = header_end.saturating_add(render_offset).min(tail_end);
+                            visible.extend(lines.slice_cloned(start..tail_end));
+                        } else {
+                            let second_count = height.saturating_sub(initial_header_lines);
+                            if second_count > 0 {
+                                let start = header_end.saturating_add(render_offset).min(range.end);
+                                let end = start.saturating_add(second_count).min(range.end);
+                                visible.extend(lines.slice_cloned(start..end));
+                            }
                         }
                     }
                 }
@@ -2132,5 +2190,73 @@ mod tests {
         assert_eq!(preview.offset, 0);
         assert!(!preview.attained_target);
         assert_eq!(preview.jump, (false, 0));
+    }
+
+    #[test]
+    fn tail_wrap_pins_last_visual_rows() {
+        use ratatui::{buffer::Buffer, widgets::Widget};
+
+        let buffer = PreviewBuffer::new();
+        let mut preview = preview_from_buffer(&buffer);
+        preview.config.wrap = true;
+        preview.set_tail(true);
+        preview.area = Rect::new(0, 0, 5, 4);
+        buffer.extend_lines([
+            Line::raw("AAAAABBBBBCCCCC"), // wraps into 3 visual rows
+            Line::raw("DDDDDEEEEEFFFFF"), // wraps into 3 visual rows
+        ]);
+
+        let paragraph = preview.make_preview(4);
+        let mut rendered = Buffer::empty(Rect::new(0, 0, 5, 4));
+        paragraph.render(Rect::new(0, 0, 5, 4), &mut rendered);
+
+        let rows: Vec<String> = (0..4)
+            .map(|y| (0..5).map(|x| rendered[(x, y)].symbol()).collect())
+            .collect();
+        assert_eq!(rows, vec!["DDDDD", "EEEEE", "FFFFF", "     "]);
+
+        // Single line taller than height still renders instead of returning empty.
+        buffer.clear();
+        buffer.extend_lines([Line::raw("1111122222333334444455555")]);
+        let paragraph = preview.make_preview(4);
+        let mut rendered = Buffer::empty(Rect::new(0, 0, 5, 4));
+        paragraph.render(Rect::new(0, 0, 5, 4), &mut rendered);
+        let rows: Vec<String> = (0..4)
+            .map(|y| (0..5).map(|x| rendered[(x, y)].symbol()).collect())
+            .collect();
+        assert_eq!(rows, vec!["11111", "22222", "33333", "44444"]);
+    }
+
+    #[test]
+    fn tail_wrap_scroll_resolves_against_visual_tail_offset() {
+        let buffer = PreviewBuffer::new();
+        let mut preview = preview_from_buffer(&buffer);
+        preview.config.wrap = true;
+        preview.config.scroll_wrap = true;
+        preview.set_tail(true);
+        preview.area = Rect::new(0, 0, 6, 4);
+        buffer.extend_lines([
+            Line::raw("aa bb cc"), // 2 visual rows
+            Line::raw("dd ee ff"), // 2 visual rows
+            Line::raw("gg hh ii"), // 2 visual rows
+        ]);
+
+        // Initial tail render anchors at logical line 1 (2 + 2 = 4 visual rows).
+        preview.make_preview(4);
+        assert_eq!(preview.offset, 0);
+
+        // Scrolling up 1 line from tail resolves to line 0, not wrapped past the end.
+        preview.up(1);
+        preview.make_preview(4);
+        assert_eq!(preview.offset, 0);
+        assert!(preview.attained_target);
+
+        // Reset to tail and scroll down 1: resolves relative to line 1 -> line 2, not line 0.
+        preview.reset_scroll();
+        preview.make_preview(4);
+        preview.down(1);
+        preview.make_preview(4);
+        assert_eq!(preview.offset, 2);
+        assert!(preview.attained_target);
     }
 }

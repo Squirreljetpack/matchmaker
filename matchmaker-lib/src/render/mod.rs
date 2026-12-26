@@ -193,9 +193,7 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                                     &mut preview_ui,
                                     &controller_tx,
                                 );
-                                for c in content.chars() {
-                                    x.handle_input(c, &mut dispatcher);
-                                }
+                                x.handle_paste(&content, &mut dispatcher);
                             } else {
                                 picker_ui.query.push_str(&content);
                             }

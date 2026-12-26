@@ -31,6 +31,15 @@ pub trait Overlay<Act: ActionExt, T: SSS, D: 'static> {
     }
     fn on_disable(&mut self) {}
     fn handle_input(&mut self, c: char, state: &mut MMState<'_, T, D>) -> OverlayEffect;
+
+    /// Handles a bracketed paste while this overlay is active.
+    ///
+    /// Defaults to ignoring paste so hotkey-driven overlays do not interpret
+    /// pasted text as commands. Text-entry overlays override this.
+    fn handle_paste(&mut self, _content: &str, _state: &mut MMState<'_, T, D>) -> OverlayEffect {
+        OverlayEffect::None
+    }
+
     fn handle_action(
         &mut self,
         action: &Action<Act>,
@@ -179,6 +188,22 @@ impl<Act: ActionExt, T: SSS, D: 'static> OverlayUI<Act, T, D> {
     pub fn handle_input(&mut self, action: char, state: &mut MMState<'_, T, D>) -> bool {
         if let Some(x) = self.current_mut() {
             match x.handle_input(action, state) {
+                OverlayEffect::None => true,
+                OverlayEffect::Disable => {
+                    self.disable();
+                    true
+                }
+                OverlayEffect::Passthrough => false,
+            }
+        } else {
+            false
+        }
+    }
+
+    /// Returns whether the overlay consumed the pasted input.
+    pub fn handle_paste(&mut self, content: &str, state: &mut MMState<'_, T, D>) -> bool {
+        if let Some(x) = self.current_mut() {
+            match x.handle_paste(content, state) {
                 OverlayEffect::None => true,
                 OverlayEffect::Disable => {
                     self.disable();

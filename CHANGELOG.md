@@ -1,3 +1,31 @@
+## [0.4.0] - 2026-12-26
+
+### 🚀 Features
+
+- *(presets)* Remove docker
+- *(preview)* Add PreviewUI::set_tail
+- Dispatch bracketed paste to overlays as a unit
+- *(cli)* Add config subcommand, lazy pager clipboard, drop --config/--dump-config
+
+### 🐛 Bug Fixes
+
+- Remove atty from deps
+- *(preview)* Pin tail + wrap to last visible visual rows
+
+### 💼 Other
+
+- Add configurable table overflow (wrap, truncate, overflow) with auto pager mode
+- Add render benchmark suite with output dump mode
+- Write SGR color digits without core::fmt
+- Store accumulated styles on the style stack
+- Replace owned span strings with flat arena IR
+- Simplify arena helpers and table scratch buffers
+
+### 🚜 Refactor
+
+- *(config)* Move osc52 and copy_trailing_newline to ClipboardConfig
+- *(config)* Derive Copy on ClipboardConfig
+
 ## [0.3.4] - 2026-12-25
 
 ### 🐛 Bug Fixes

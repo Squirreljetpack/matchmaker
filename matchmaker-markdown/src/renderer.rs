@@ -4,10 +4,10 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    ImageDimension, RenderedDocument, RenderedImage,
+    DocumentIr, ImageDimension, RenderedDocument, RenderedImage,
     ext::{CodeBlockHandler, DefaultImagePlaceholder, ImagePlaceholderFormatter},
-    ir::{DocumentIr, StyledLine, StyledSpan, trim_trailing_space, wrap_spans},
-    table::TableBuilder,
+    ir::{IrBuilder, Span, wrap_spans},
+    table::{TableBuilder, TableScratch},
     theme::{Style, Theme},
 };
 
@@ -82,14 +82,17 @@ impl<'a> Renderer<'a> {
             code_handlers: &self.code_handlers,
             placeholder: self.placeholder,
             opts,
-            lines: Vec::new(),
-            images: Vec::new(),
+            ir: IrBuilder::new(),
             style_stack: Vec::new(),
             containers: Vec::new(),
             list_stack: Vec::new(),
             pending_item_prefix: None,
             in_paragraph: false,
             para_spans: Vec::new(),
+            first_prefix: Vec::new(),
+            cont_prefix: Vec::new(),
+            block_prefix: Vec::new(),
+            table_scratch: TableScratch::default(),
             continuation: false,
             in_heading: false,
             heading_level: 1,
@@ -105,10 +108,7 @@ impl<'a> Renderer<'a> {
             table: None,
         };
         engine.drive(parser);
-        DocumentIr {
-            lines: engine.lines,
-            images: engine.images,
-        }
+        engine.ir.into_document()
     }
 }
 
@@ -118,7 +118,7 @@ enum ListKind {
 }
 
 enum Container {
-    BlockQuote(StyledSpan),
+    BlockQuote(Span),
     ListItem(OpenItem),
 }
 
@@ -136,14 +136,17 @@ struct RenderEngine<'a, 'b> {
     code_handlers: &'b [&'a dyn CodeBlockHandler],
     placeholder: &'a dyn ImagePlaceholderFormatter,
     opts: &'b RenderOptions,
-    lines: Vec<StyledLine>,
-    images: Vec<RenderedImage>,
+    ir: IrBuilder,
     style_stack: Vec<Style>,
     containers: Vec<Container>,
     list_stack: Vec<ListKind>,
-    pending_item_prefix: Option<StyledSpan>,
+    pending_item_prefix: Option<Span>,
     in_paragraph: bool,
-    para_spans: Vec<StyledSpan>,
+    para_spans: Vec<Span>,
+    first_prefix: Vec<Span>,
+    cont_prefix: Vec<Span>,
+    block_prefix: Vec<Span>,
+    table_scratch: TableScratch,
     /// The current block already emitted part of its inline run, so the next
     /// flush continues the same logical line and uses the continuation prefix.
     continuation: bool,
@@ -171,29 +174,6 @@ impl RenderEngine<'_, '_> {
         self.style_stack.push(accumulated);
     }
 
-    fn blockquote_prefixes(&self) -> Vec<StyledSpan> {
-        self.containers
-            .iter()
-            .filter_map(|c| match c {
-                Container::BlockQuote(span) => Some(span.clone()),
-                Container::ListItem(_) => None,
-            })
-            .collect()
-    }
-
-    fn container_block_prefixes(&self) -> Vec<StyledSpan> {
-        self.containers
-            .iter()
-            .filter_map(|c| match c {
-                Container::BlockQuote(span) => Some(span.clone()),
-                Container::ListItem(item) if !item.block_after_marker && item.indent > 0 => {
-                    Some(StyledSpan::new(" ".repeat(item.indent), Style::default()))
-                }
-                Container::ListItem(_) => None,
-            })
-            .collect()
-    }
-
     fn clear_block_after_marker(&mut self) {
         if let Some(Container::ListItem(item)) = self.containers.last_mut() {
             item.block_after_marker = false;
@@ -201,18 +181,34 @@ impl RenderEngine<'_, '_> {
     }
 
     fn push_blank_line_if_needed(&mut self) {
-        if self.lines.last().is_some_and(|l| !l.blank) {
-            self.lines.push(StyledLine {
-                spans: self.blockquote_prefixes(),
-                full_image: None,
-                blank: true,
-            });
+        if self.ir.lines.last().is_some_and(|l| !l.blank) {
+            let mark = self.ir.line_mark();
+            for container in &self.containers {
+                if let Container::BlockQuote(span) = container {
+                    self.ir.push_span(*span);
+                }
+            }
+            self.ir.finish_line(mark, None, true);
         }
     }
 
-    fn take_prefixes(&mut self) -> (Vec<StyledSpan>, Vec<StyledSpan>) {
-        let mut first = Vec::new();
-        let mut cont = Vec::new();
+    fn fill_block_prefixes(&mut self) {
+        self.block_prefix.clear();
+        for container in &self.containers {
+            match container {
+                Container::BlockQuote(span) => self.block_prefix.push(*span),
+                Container::ListItem(item) if !item.block_after_marker && item.indent > 0 => {
+                    let pad = self.ir.space_span(item.indent);
+                    self.block_prefix.push(pad);
+                }
+                Container::ListItem(_) => {}
+            }
+        }
+    }
+
+    fn take_prefixes(&mut self) {
+        self.first_prefix.clear();
+        self.cont_prefix.clear();
         let pending = self.pending_item_prefix.take();
         let last_list_idx = self
             .containers
@@ -222,26 +218,26 @@ impl RenderEngine<'_, '_> {
         for (idx, c) in self.containers.iter().enumerate() {
             match c {
                 Container::BlockQuote(span) => {
-                    first.push(span.clone());
-                    cont.push(span.clone());
+                    self.first_prefix.push(*span);
+                    self.cont_prefix.push(*span);
                 }
                 Container::ListItem(item) => {
                     if Some(idx) == last_list_idx
-                        && let Some(item_pref) = pending.as_ref()
+                        && let Some(item_pref) = pending
                     {
-                        first.push(item_pref.clone());
+                        self.first_prefix.push(item_pref);
                         if item.indent > 0 {
-                            cont.push(StyledSpan::new(" ".repeat(item.indent), Style::default()));
+                            let pad = self.ir.space_span(item.indent);
+                            self.cont_prefix.push(pad);
                         }
                     } else if !item.block_after_marker && item.indent > 0 {
-                        let pad = StyledSpan::new(" ".repeat(item.indent), Style::default());
-                        first.push(pad.clone());
-                        cont.push(pad);
+                        let pad = self.ir.space_span(item.indent);
+                        self.first_prefix.push(pad);
+                        self.cont_prefix.push(pad);
                     }
                 }
             }
         }
-        (first, cont)
     }
 
     /// Emit a pending list marker as its own line, for an item whose first
@@ -263,60 +259,67 @@ impl RenderEngine<'_, '_> {
         if self.pending_item_prefix.is_none() {
             return;
         }
-        let (mut spans, _) = self.take_prefixes();
-        let min_len = spans.len().saturating_sub(1);
-        trim_trailing_space(&mut spans, min_len);
-        self.lines.push(StyledLine {
-            spans,
-            full_image: None,
-            blank: false,
-        });
+        self.take_prefixes();
+        let mark = self.ir.line_mark();
+        self.ir.push_spans(&self.first_prefix);
+        let prefix_len = self.first_prefix.len();
+        let min_len = mark + prefix_len.saturating_sub(1);
+        self.ir.trim_line(min_len);
+        self.ir.finish_line(mark, None, false);
         if suppress_block_indent && let Some(Container::ListItem(item)) = self.containers.last_mut()
         {
             item.block_after_marker = true;
         }
     }
 
-    fn push_inline_span(&mut self, span: StyledSpan) {
+    fn push_inline_span(&mut self, span: Span) {
         if let Some(table) = self.table.as_mut() {
-            table.push_cell_span(span);
+            table.push_cell_span(&mut self.ir, span);
         } else {
             self.para_spans.push(span);
         }
     }
 
     fn flush_inline_buffer(&mut self, allow_wrap: bool) {
-        let spans = std::mem::take(&mut self.para_spans);
-        if spans.is_empty() && self.pending_item_prefix.is_none() {
+        if self.para_spans.is_empty() && self.pending_item_prefix.is_none() {
             return;
         }
 
         let continuing = std::mem::take(&mut self.continuation);
-        let (first_prefix, cont_prefix) = self.take_prefixes();
-        let first_prefix = if continuing {
-            cont_prefix.clone()
-        } else {
-            first_prefix
-        };
+        self.take_prefixes();
+        if continuing {
+            self.first_prefix.clone_from(&self.cont_prefix);
+        }
         self.continuation = true;
 
         // Standalone block image detection: the inline run holds a single image
         // and optional whitespace.
-        let image_count = spans.iter().filter(|s| s.image_idx.is_some()).count();
-        let has_non_ws_text = spans
+        let image_count = self
+            .para_spans
             .iter()
-            .any(|s| s.image_idx.is_none() && !s.text.trim().is_empty());
+            .filter(|s| s.image_idx.is_some())
+            .count();
+        let has_non_ws_text = self
+            .para_spans
+            .iter()
+            .any(|s| s.image_idx.is_none() && !s.text(&self.ir.text).trim().is_empty());
         if image_count == 1 && !has_non_ws_text {
-            let img_idx = spans.iter().find_map(|s| s.image_idx).unwrap_or_default();
-            let mut out_spans = first_prefix;
-            if let Some(img_span) = spans.into_iter().find(|s| s.image_idx == Some(img_idx)) {
-                out_spans.push(img_span);
+            let img_idx = self
+                .para_spans
+                .iter()
+                .find_map(|s| s.image_idx)
+                .unwrap_or_default();
+            let mark = self.ir.line_mark();
+            self.ir.push_spans(&self.first_prefix);
+            if let Some(img_span) = self
+                .para_spans
+                .iter()
+                .find(|s| s.image_idx == Some(img_idx))
+            {
+                self.ir.push_span(*img_span);
             }
-            self.lines.push(StyledLine {
-                spans: out_spans,
-                full_image: Some(img_idx),
-                blank: false,
-            });
+            self.ir.finish_line(mark, Some(img_idx), false);
+            self.para_spans.clear();
             return;
         }
 
@@ -325,8 +328,14 @@ impl RenderEngine<'_, '_> {
         } else {
             None
         };
-        self.lines
-            .extend(wrap_spans(&spans, &first_prefix, &cont_prefix, width));
+        wrap_spans(
+            &mut self.ir,
+            &self.para_spans,
+            &self.first_prefix,
+            &self.cont_prefix,
+            width,
+        );
+        self.para_spans.clear();
     }
 
     /// Whether an image emitted right now joins an inline run rather than
@@ -350,8 +359,8 @@ impl RenderEngine<'_, '_> {
         height: ImageDimension,
     ) {
         let placeholder_text = self.placeholder.format_placeholder(&alt, &target);
-        let idx = self.images.len();
-        self.images.push(RenderedImage {
+        let idx = self.ir.images.len();
+        self.ir.images.push(RenderedImage {
             byte_range: 0..0,
             line_index: 0,
             alt,
@@ -361,17 +370,21 @@ impl RenderEngine<'_, '_> {
             height,
         });
         let style = self.current_style().patched(self.theme.image_placeholder);
-        let span = StyledSpan::image(placeholder_text, style, idx);
+        let (start, end) = self.ir.add_text(&placeholder_text);
+        let span = Span {
+            start,
+            end,
+            style,
+            image_idx: Some(idx),
+        };
         if self.image_is_inline() {
             self.push_inline_span(span);
         } else {
-            let (mut out_spans, _) = self.take_prefixes();
-            out_spans.push(span);
-            self.lines.push(StyledLine {
-                spans: out_spans,
-                full_image: Some(idx),
-                blank: false,
-            });
+            self.take_prefixes();
+            let mark = self.ir.line_mark();
+            self.ir.push_spans(&self.first_prefix);
+            self.ir.push_span(span);
+            self.ir.finish_line(mark, Some(idx), false);
         }
     }
 
@@ -407,19 +420,28 @@ impl RenderEngine<'_, '_> {
         }
         let style = self.current_style().patched(self.theme.html);
         if !block || self.table.is_some() {
-            self.push_inline_span(StyledSpan::new(text, style));
+            let span = self.ir.text_span(text, style);
+            self.push_inline_span(span);
             return;
         }
         self.before_child_block(true);
-        let pfx = self.container_block_prefixes();
-        for html_line in text.lines() {
-            let mut spans = pfx.clone();
-            spans.push(StyledSpan::new(html_line, style));
-            self.lines.push(StyledLine {
-                spans,
-                full_image: None,
-                blank: false,
+        self.fill_block_prefixes();
+        let (base_start, _) = self.ir.add_text(text);
+        let mut offset = 0usize;
+        for raw_line in text.split('\n') {
+            let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+            let start = base_start + offset as u32;
+            let end = start + line.len() as u32;
+            let mark = self.ir.line_mark();
+            self.ir.push_spans(&self.block_prefix);
+            self.ir.push_span(Span {
+                start,
+                end,
+                style,
+                image_idx: None,
             });
+            self.ir.finish_line(mark, None, false);
+            offset += raw_line.len() + 1;
         }
         self.clear_block_after_marker();
         self.push_blank_line_if_needed();
@@ -440,7 +462,8 @@ impl RenderEngine<'_, '_> {
                             self.link_text.push_str(&text);
                         }
                         let style = self.current_style();
-                        self.push_inline_span(StyledSpan::new(text.as_ref(), style));
+                        let span = self.ir.text_span(text.as_ref(), style);
+                        self.push_inline_span(span);
                     }
                 }
                 Event::Code(code) => {
@@ -451,65 +474,92 @@ impl RenderEngine<'_, '_> {
                             self.link_text.push_str(&code);
                         }
                         let style = self.current_style().patched(self.theme.inline_code);
-                        self.push_inline_span(StyledSpan::new(code.as_ref(), style));
+                        let span = self.ir.text_span(code.as_ref(), style);
+                        self.push_inline_span(span);
                     }
                 }
                 Event::SoftBreak => {
                     if self.in_image {
                         self.image_alt.push(' ');
                     } else if self.table.is_some() || self.opts.wrap_prose {
-                        self.push_inline_span(StyledSpan::new(" ", self.current_style()));
+                        let style = self.current_style();
+                        let span = self.ir.text_span(" ", style);
+                        self.push_inline_span(span);
                     } else {
                         self.flush_inline_buffer(false);
                     }
                 }
                 Event::HardBreak => {
                     if self.table.is_some() {
-                        self.push_inline_span(StyledSpan::new(" ", self.current_style()));
+                        let style = self.current_style();
+                        let span = self.ir.text_span(" ", style);
+                        self.push_inline_span(span);
                     } else {
                         self.flush_inline_buffer(true);
                     }
                 }
                 Event::Rule => {
                     self.before_child_block(false);
-                    let pfx = self.container_block_prefixes();
-                    let prefix_w: usize = pfx.iter().map(StyledSpan::display_width).sum();
+                    self.fill_block_prefixes();
+                    let prefix_w: usize = self
+                        .block_prefix
+                        .iter()
+                        .map(|s| s.display_width(&self.ir.text))
+                        .sum();
                     let w = self
                         .opts
                         .width
                         .unwrap_or(40)
                         .min(80)
                         .saturating_sub(prefix_w);
-                    let rule: String =
-                        std::iter::repeat_n(self.theme.horizontal_rule_char, w).collect();
-                    let mut spans = pfx;
-                    spans.push(StyledSpan::new(rule, self.theme.horizontal_rule_style));
-                    self.lines.push(StyledLine {
-                        spans,
-                        full_image: None,
-                        blank: false,
+                    let start = self.ir.text.len() as u32;
+                    for _ in 0..w {
+                        self.ir.text.push(self.theme.horizontal_rule_char);
+                    }
+                    let end = self.ir.text.len() as u32;
+                    let mark = self.ir.line_mark();
+                    self.ir.push_spans(&self.block_prefix);
+                    self.ir.push_span(Span {
+                        start,
+                        end,
+                        style: self.theme.horizontal_rule_style,
+                        image_idx: None,
                     });
+                    self.ir.finish_line(mark, None, false);
                     self.push_blank_line_if_needed();
                 }
                 Event::TaskListMarker(checked) => {
                     let marker = if checked { "☑ " } else { "☐ " };
-                    self.push_inline_span(StyledSpan::new(marker, self.theme.bullet_style));
+                    let span = self.ir.text_span(marker, self.theme.bullet_style);
+                    self.push_inline_span(span);
                 }
                 Event::Html(html) => self.on_html(&html, true),
                 Event::InlineHtml(html) => self.on_html(&html, false),
                 Event::FootnoteReference(name) => {
                     let style = self.current_style();
-                    self.push_inline_span(StyledSpan::new(format!("[^{name}]"), style));
+                    let start = self.ir.text.len() as u32;
+                    self.ir.text.push_str("[^");
+                    self.ir.text.push_str(name.as_ref());
+                    self.ir.text.push(']');
+                    let end = self.ir.text.len() as u32;
+                    let span = Span {
+                        start,
+                        end,
+                        style,
+                        image_idx: None,
+                    };
+                    self.push_inline_span(span);
                 }
                 Event::InlineMath(m) | Event::DisplayMath(m) => {
                     let style = self.current_style().patched(self.theme.inline_code);
-                    self.push_inline_span(StyledSpan::new(m.as_ref(), style));
+                    let span = self.ir.text_span(m.as_ref(), style);
+                    self.push_inline_span(span);
                 }
             }
         }
 
-        while self.lines.last().is_some_and(|l| l.blank) {
-            self.lines.pop();
+        while self.ir.lines.last().is_some_and(|l| l.blank) {
+            self.ir.lines.pop();
         }
     }
 
@@ -529,11 +579,11 @@ impl RenderEngine<'_, '_> {
             }
             Tag::BlockQuote(_) => {
                 self.before_child_block(true);
-                self.containers.push(Container::BlockQuote(StyledSpan::new(
-                    self.theme.blockquote_prefix.clone(),
-                    self.theme.blockquote_style,
-                )));
-                self.push_style(self.theme.blockquote_style);
+                let style = self.theme.blockquote_style;
+                let prefix = self.theme.blockquote_prefix.as_str();
+                let span = self.ir.text_span(prefix, style);
+                self.containers.push(Container::BlockQuote(span));
+                self.push_style(style);
             }
             Tag::CodeBlock(kind) => {
                 self.before_child_block(true);
@@ -565,23 +615,33 @@ impl RenderEngine<'_, '_> {
             Tag::Item => {
                 self.continuation = false;
                 let depth = self.list_stack.len().saturating_sub(1);
-                let prefix_str = match self.list_stack.last_mut() {
+                let bullet_style = self.theme.bullet_style;
+                let start = self.ir.text.len() as u32;
+                match self.list_stack.last_mut() {
                     Some(ListKind::Ordered(n)) => {
-                        let s = format!("{n}. ");
+                        push_u64_dec(&mut self.ir.text, *n);
+                        self.ir.text.push_str(". ");
                         *n += 1;
-                        s
                     }
                     Some(ListKind::Unordered) | None => {
                         let bullets = &self.theme.bullet_chars;
                         let ch = bullets
                             .get(depth % bullets.len().max(1))
                             .map_or("•", String::as_str);
-                        format!("{ch} ")
+                        self.ir.text.push_str(ch);
+                        self.ir.text.push(' ');
                     }
+                }
+                let end = self.ir.text.len() as u32;
+                let prefix = Span {
+                    start,
+                    end,
+                    style: bullet_style,
+                    image_idx: None,
                 };
-                let prefix = StyledSpan::new(prefix_str, self.theme.bullet_style);
+                let indent = prefix.display_width(&self.ir.text);
                 self.containers.push(Container::ListItem(OpenItem {
-                    indent: prefix.display_width(),
+                    indent,
                     block_after_marker: false,
                 }));
                 self.pending_item_prefix = Some(prefix);
@@ -640,10 +700,14 @@ impl RenderEngine<'_, '_> {
             }
             TagEnd::CodeBlock => {
                 self.in_code_block = false;
-                let code = std::mem::take(&mut self.code_buf);
+                let mut code = std::mem::take(&mut self.code_buf);
                 let lang = self.code_lang.take();
-                let pfx = self.container_block_prefixes();
-                let prefix_w: usize = pfx.iter().map(StyledSpan::display_width).sum();
+                self.fill_block_prefixes();
+                let prefix_w: usize = self
+                    .block_prefix
+                    .iter()
+                    .map(|s| s.display_width(&self.ir.text))
+                    .sum();
                 let avail_w = self.opts.width.map(|w| w.saturating_sub(prefix_w + 2));
 
                 let custom = self
@@ -654,38 +718,47 @@ impl RenderEngine<'_, '_> {
                 match custom {
                     Some(diagram_lines) => {
                         for line in diagram_lines {
-                            let mut spans = pfx.clone();
-                            spans.push(StyledSpan::new(line, Style::new()));
-                            self.lines.push(StyledLine {
-                                spans,
-                                full_image: None,
-                                blank: false,
-                            });
+                            let span = self.ir.text_span(&line, Style::new());
+                            let mark = self.ir.line_mark();
+                            self.ir.push_spans(&self.block_prefix);
+                            self.ir.push_span(span);
+                            self.ir.finish_line(mark, None, false);
                         }
                     }
                     None => {
-                        let code_lines: Vec<&str> = code
-                            .trim_end_matches(['\r', '\n'])
-                            .split('\n')
-                            .map(|l| l.strip_suffix('\r').unwrap_or(l))
-                            .collect();
-                        let max_len = code_lines.iter().map(|l| l.width()).max().unwrap_or(0);
-                        for line in code_lines {
+                        let theme_code = self.theme.code_block;
+                        let trimmed = code.trim_end_matches(['\r', '\n']);
+                        let mut max_len = 0usize;
+                        for raw in trimmed.split('\n') {
+                            let line = raw.strip_suffix('\r').unwrap_or(raw);
+                            max_len = max_len.max(line.width());
+                        }
+                        for raw in trimmed.split('\n') {
+                            let line = raw.strip_suffix('\r').unwrap_or(raw);
                             let pad = max_len.saturating_sub(line.width());
-                            let mut spans = pfx.clone();
-                            spans.push(StyledSpan::new("  ", Style::new()));
-                            spans.push(StyledSpan::new(
-                                format!("{line}{}", " ".repeat(pad)),
-                                self.theme.code_block,
-                            ));
-                            self.lines.push(StyledLine {
-                                spans,
-                                full_image: None,
-                                blank: false,
-                            });
+                            let indent = self.ir.space_span(2);
+                            let start = self.ir.text.len() as u32;
+                            self.ir.text.push_str(line);
+                            for _ in 0..pad {
+                                self.ir.text.push(' ');
+                            }
+                            let end = self.ir.text.len() as u32;
+                            let code_span = Span {
+                                start,
+                                end,
+                                style: theme_code,
+                                image_idx: None,
+                            };
+                            let mark = self.ir.line_mark();
+                            self.ir.push_spans(&self.block_prefix);
+                            self.ir.push_span(indent);
+                            self.ir.push_span(code_span);
+                            self.ir.finish_line(mark, None, false);
                         }
                     }
                 }
+                code.clear();
+                self.code_buf = code;
                 self.clear_block_after_marker();
                 self.push_blank_line_if_needed();
             }
@@ -716,7 +789,18 @@ impl RenderEngine<'_, '_> {
                     && url != text
                 {
                     let style = self.current_style().patched(self.theme.link_url);
-                    self.push_inline_span(StyledSpan::new(format!(" ({url})"), style));
+                    let start = self.ir.text.len() as u32;
+                    self.ir.text.push_str(" (");
+                    self.ir.text.push_str(&url);
+                    self.ir.text.push(')');
+                    let end = self.ir.text.len() as u32;
+                    let span = Span {
+                        start,
+                        end,
+                        style,
+                        image_idx: None,
+                    };
+                    self.push_inline_span(span);
                 }
             }
             TagEnd::Image => {
@@ -745,10 +829,15 @@ impl RenderEngine<'_, '_> {
             }
             TagEnd::Table => {
                 if let Some(t) = self.table.take() {
-                    let pfx = self.container_block_prefixes();
-                    let rendered =
-                        t.render(self.theme, &pfx, self.opts.width, self.opts.table_overflow);
-                    self.lines.extend(rendered);
+                    self.fill_block_prefixes();
+                    t.render(
+                        &mut self.ir,
+                        self.theme,
+                        &self.block_prefix,
+                        self.opts.width,
+                        self.opts.table_overflow,
+                        &mut self.table_scratch,
+                    );
                     self.clear_block_after_marker();
                     self.push_blank_line_if_needed();
                 }
@@ -756,6 +845,21 @@ impl RenderEngine<'_, '_> {
             _ => {}
         }
     }
+}
+
+fn push_u64_dec(out: &mut String, mut n: u64) {
+    if n == 0 {
+        out.push('0');
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while n > 0 {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    out.push_str(std::str::from_utf8(&buf[i..]).unwrap());
 }
 
 fn parse_dim_token(token: &str) -> Option<ImageDimension> {
@@ -801,10 +905,10 @@ fn parse_image_title_dims(title: &str) -> (ImageDimension, ImageDimension) {
 }
 
 fn parse_html_img(html: &str) -> Option<(String, String, ImageDimension, ImageDimension)> {
-    let lower = html.to_ascii_lowercase();
+    let bytes = html.as_bytes();
     let mut from = 0usize;
     let after = loop {
-        let rel = lower[from..].find("<img")?;
+        let rel = find_img_tag(bytes, from)?;
         let rest = &html[from + rel + 4..];
         if rest
             .as_bytes()
@@ -822,17 +926,30 @@ fn parse_html_img(html: &str) -> Option<(String, String, ImageDimension, ImageDi
     if src.is_empty() {
         return None;
     }
-    let alt = extract_html_attr(attrs, "alt").unwrap_or_default();
+    let alt = extract_html_attr(attrs, "alt").unwrap_or("");
     let width = extract_html_attr(attrs, "width")
-        .and_then(|v| parse_dim_token(&v))
+        .and_then(parse_dim_token)
         .unwrap_or_default();
     let height = extract_html_attr(attrs, "height")
-        .and_then(|v| parse_dim_token(&v))
+        .and_then(parse_dim_token)
         .unwrap_or_default();
-    Some((alt, src, width, height))
+    Some((alt.to_owned(), src.to_owned(), width, height))
 }
 
-fn extract_html_attr(attrs: &str, target_name: &str) -> Option<String> {
+/// Find `<img` (ASCII case-insensitive) at or after `from`, returning its
+/// byte offset relative to `from`.
+fn find_img_tag(bytes: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    while i + 4 <= bytes.len() {
+        if bytes[i] == b'<' && bytes[i + 1..i + 4].eq_ignore_ascii_case(b"img") {
+            return Some(i - from);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_html_attr<'a>(attrs: &'a str, target_name: &str) -> Option<&'a str> {
     let bytes = attrs.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
@@ -879,7 +996,7 @@ fn extract_html_attr(attrs: &str, target_name: &str) -> Option<String> {
             &attrs[start..i]
         };
         if name.eq_ignore_ascii_case(target_name) {
-            return Some(val.to_string());
+            return Some(val);
         }
     }
     None

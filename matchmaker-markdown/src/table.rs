@@ -4,7 +4,7 @@ use pulldown_cmark::Alignment;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
-    ir::{StyledLine, StyledSpan, push_merged_span, trim_trailing_space},
+    ir::{IrBuilder, Span, trim_trailing_space_range},
     renderer::TableOverflow,
     theme::{Style, Theme},
 };
@@ -12,11 +12,18 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct TableBuilder {
     pub(crate) alignments: Vec<Alignment>,
-    pub(crate) header: Vec<Vec<StyledSpan>>,
-    pub(crate) rows: Vec<Vec<Vec<StyledSpan>>>,
+    pub(crate) header: Vec<Vec<Span>>,
+    pub(crate) rows: Vec<Vec<Vec<Span>>>,
     pub(crate) in_header: bool,
-    pub(crate) current_row: Vec<Vec<StyledSpan>>,
-    pub(crate) current_cell: Vec<StyledSpan>,
+    pub(crate) current_row: Vec<Vec<Span>>,
+    pub(crate) current_cell: Vec<Span>,
+}
+
+/// Reusable buffers for table rendering across rows and tables.
+#[derive(Default)]
+pub(crate) struct TableScratch {
+    wrapped: Vec<Vec<(Vec<Span>, usize)>>,
+    pool: Vec<Vec<Span>>,
 }
 
 impl TableBuilder {
@@ -27,11 +34,11 @@ impl TableBuilder {
         }
     }
 
-    pub(crate) fn push_cell_span(&mut self, span: StyledSpan) {
+    pub(crate) fn push_cell_span(&mut self, ir: &mut IrBuilder, span: Span) {
         if span.image_idx.is_some() {
             self.current_cell.push(span);
         } else {
-            push_merged_span(&mut self.current_cell, &span.text, span.style);
+            ir.push_merged_span(&mut self.current_cell, span.style, span.start, span.end);
         }
     }
 
@@ -51,31 +58,33 @@ impl TableBuilder {
 
     pub(crate) fn render(
         self,
+        ir: &mut IrBuilder,
         theme: &Theme,
-        prefix: &[StyledSpan],
+        prefix: &[Span],
         max_width: Option<usize>,
         overflow: TableOverflow,
-    ) -> Vec<StyledLine> {
+        scratch: &mut TableScratch,
+    ) {
         let num_cols = self
             .alignments
             .len()
             .max(self.header.len())
             .max(self.rows.iter().map(Vec::len).max().unwrap_or(0));
         if num_cols == 0 {
-            return Vec::new();
+            return;
         }
 
         let mut col_widths = vec![1usize; num_cols];
         for (c, cell) in self.header.iter().enumerate() {
-            col_widths[c] = col_widths[c].max(cell_width(cell));
+            col_widths[c] = col_widths[c].max(cell_width(cell, &ir.text));
         }
         for row in &self.rows {
             for (c, cell) in row.iter().enumerate() {
-                col_widths[c] = col_widths[c].max(cell_width(cell));
+                col_widths[c] = col_widths[c].max(cell_width(cell, &ir.text));
             }
         }
 
-        let prefix_w: usize = prefix.iter().map(StyledSpan::display_width).sum();
+        let prefix_w: usize = prefix.iter().map(|s| s.display_width(&ir.text)).sum();
         let effective_limit = (overflow != TableOverflow::Overflow)
             .then_some(max_width)
             .flatten();
@@ -85,133 +94,148 @@ impl TableBuilder {
                 .saturating_sub(prefix_w)
                 .saturating_sub(border_cols)
                 .max(num_cols);
-            let mut total: usize = col_widths.iter().sum();
-            while total > budget {
-                let Some((idx, &max_c)) = col_widths.iter().enumerate().max_by_key(|&(_, w)| *w)
-                else {
-                    break;
-                };
-                if max_c <= 1 {
-                    break;
-                }
-                col_widths[idx] -= 1;
-                total -= 1;
-            }
+            fit_col_widths(&mut col_widths, budget);
         }
 
-        let mut out = Vec::new();
-        out.push(border_line(
-            prefix,
-            &col_widths,
-            '┌',
-            '┬',
-            '┐',
-            theme.table_border,
-        ));
+        border_line(ir, prefix, &col_widths, '┌', '┬', '┐', theme.table_border);
 
         if !self.header.is_empty() {
-            out.extend(render_row(
-                prefix,
+            fill_row_wrapped(
+                ir,
                 &self.header,
                 &col_widths,
-                &self.alignments,
-                theme.table_border,
                 Some(theme.table_header),
                 overflow,
-            ));
-            out.push(border_line(
+                scratch,
+            );
+            let seps = ir.table_separators(theme.table_border);
+            render_row(
+                ir,
                 prefix,
+                &scratch.wrapped[..num_cols],
                 &col_widths,
-                '├',
-                '┼',
-                '┤',
-                theme.table_border,
-            ));
+                &self.alignments,
+                seps,
+            );
+            border_line(ir, prefix, &col_widths, '├', '┼', '┤', theme.table_border);
         }
 
         for row in &self.rows {
-            out.extend(render_row(
+            fill_row_wrapped(ir, row, &col_widths, None, overflow, scratch);
+            let seps = ir.table_separators(theme.table_border);
+            render_row(
+                ir,
                 prefix,
-                row,
+                &scratch.wrapped[..num_cols],
                 &col_widths,
                 &self.alignments,
-                theme.table_border,
-                None,
-                overflow,
-            ));
+                seps,
+            );
         }
 
-        out.push(border_line(
-            prefix,
-            &col_widths,
-            '└',
-            '┴',
-            '┘',
-            theme.table_border,
-        ));
-        out
+        border_line(ir, prefix, &col_widths, '└', '┴', '┘', theme.table_border);
     }
 }
 
-fn cell_width(spans: &[StyledSpan]) -> usize {
-    spans.iter().map(StyledSpan::display_width).sum()
+fn fit_col_widths(col_widths: &mut [usize], budget: usize) {
+    let mut total: usize = col_widths.iter().sum();
+    while total > budget {
+        let Some((idx, &max_c)) = col_widths.iter().enumerate().max_by_key(|&(_, w)| *w) else {
+            break;
+        };
+        if max_c <= 1 {
+            break;
+        }
+        col_widths[idx] -= 1;
+        total -= 1;
+    }
+}
+
+fn cell_width(spans: &[Span], arena: &str) -> usize {
+    spans.iter().map(|s| s.display_width(arena)).sum()
 }
 
 fn border_line(
-    prefix: &[StyledSpan],
+    ir: &mut IrBuilder,
+    prefix: &[Span],
     col_widths: &[usize],
     left: char,
     mid: char,
     right: char,
     border_style: Style,
-) -> StyledLine {
-    let mut s = String::new();
-    s.push(left);
+) {
+    let start = ir.text.len() as u32;
+    ir.text.push(left);
     for (i, &w) in col_widths.iter().enumerate() {
         for _ in 0..(w + 2) {
-            s.push('─');
+            ir.text.push('─');
         }
-        s.push(if i + 1 == col_widths.len() {
+        ir.text.push(if i + 1 == col_widths.len() {
             right
         } else {
             mid
         });
     }
-    let mut spans = prefix.to_vec();
-    spans.push(StyledSpan::new(s, border_style));
-    StyledLine {
-        spans,
-        full_image: None,
-        blank: false,
+    let end = ir.text.len() as u32;
+    let mark = ir.line_mark();
+    ir.push_spans(prefix);
+    ir.push_span(Span {
+        start,
+        end,
+        style: border_style,
+        image_idx: None,
+    });
+    ir.finish_line(mark, None, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fill_row_wrapped(
+    ir: &mut IrBuilder,
+    row: &[Vec<Span>],
+    col_widths: &[usize],
+    base_style: Option<Style>,
+    overflow: TableOverflow,
+    scratch: &mut TableScratch,
+) {
+    let TableScratch { wrapped, pool } = scratch;
+    while wrapped.len() < col_widths.len() {
+        wrapped.push(Vec::new());
+    }
+    for cell_lines in wrapped.iter_mut().take(col_widths.len()) {
+        for (mut spans, _) in cell_lines.drain(..) {
+            spans.clear();
+            pool.push(spans);
+        }
+    }
+    for (c, &col_w) in col_widths.iter().enumerate() {
+        let cell = row.get(c).map_or(&[][..], Vec::as_slice);
+        match overflow {
+            TableOverflow::Truncate => {
+                let mut spans = pool.pop().unwrap_or_default();
+                spans.clear();
+                let used_w = truncate_cell_into(ir, cell, col_w, base_style, &mut spans);
+                wrapped[c].push((spans, used_w));
+            }
+            TableOverflow::Wrap | TableOverflow::Overflow => {
+                wrap_cell_into(ir, cell, col_w, base_style, &mut wrapped[c], pool);
+            }
+        }
     }
 }
 
 fn render_row(
-    prefix: &[StyledSpan],
-    row: &[Vec<StyledSpan>],
+    ir: &mut IrBuilder,
+    prefix: &[Span],
+    wrapped: &[Vec<(Vec<Span>, usize)>],
     col_widths: &[usize],
     alignments: &[Alignment],
-    border_style: Style,
-    base_style: Option<Style>,
-    overflow: TableOverflow,
-) -> Vec<StyledLine> {
-    let wrapped: Vec<Vec<(Vec<StyledSpan>, usize)>> = col_widths
-        .iter()
-        .enumerate()
-        .map(|(c, &col_w)| {
-            let cell = row.get(c).map_or(&[][..], Vec::as_slice);
-            match overflow {
-                TableOverflow::Truncate => vec![truncate_cell(cell, col_w, base_style)],
-                TableOverflow::Wrap | TableOverflow::Overflow => wrap_cell(cell, col_w, base_style),
-            }
-        })
-        .collect();
+    seps: [Span; 3],
+) {
     let row_height = wrapped.iter().map(Vec::len).max().unwrap_or(1);
-
-    let mut out = Vec::with_capacity(row_height);
     for line_idx in 0..row_height {
-        let mut spans = prefix.to_vec();
-        spans.push(StyledSpan::new("│ ", border_style));
+        let mark = ir.line_mark();
+        ir.push_spans(prefix);
+        ir.push_span(seps[0]);
 
         for (c, &col_w) in col_widths.iter().enumerate() {
             let align = alignments.get(c).copied().unwrap_or(Alignment::None);
@@ -225,37 +249,37 @@ fn render_row(
                 Alignment::Left | Alignment::None => (0, pad),
             };
             if pad_left > 0 {
-                spans.push(StyledSpan::new(" ".repeat(pad_left), Style::default()));
+                let pad = ir.space_span(pad_left);
+                ir.push_span(pad);
             }
-            spans.extend(cell_spans.iter().cloned());
+            ir.push_spans(cell_spans);
             if pad_right > 0 {
-                spans.push(StyledSpan::new(" ".repeat(pad_right), Style::default()));
+                let pad = ir.space_span(pad_right);
+                ir.push_span(pad);
             }
             let sep = if c + 1 == col_widths.len() {
-                " │"
+                seps[2]
             } else {
-                " │ "
+                seps[1]
             };
-            spans.push(StyledSpan::new(sep, border_style));
+            ir.push_span(sep);
         }
 
-        out.push(StyledLine {
-            spans,
-            full_image: None,
-            blank: false,
-        });
+        ir.finish_line(mark, None, false);
     }
-    out
 }
 
 fn flush_cell_line(
-    lines: &mut Vec<(Vec<StyledSpan>, usize)>,
-    cur_spans: &mut Vec<StyledSpan>,
+    ir: &mut IrBuilder,
+    lines: &mut Vec<(Vec<Span>, usize)>,
+    cur_spans: &mut Vec<Span>,
     cur_w: &mut usize,
+    pool: &mut Vec<Vec<Span>>,
 ) {
-    trim_trailing_space(cur_spans, 0);
-    let w = cell_width(cur_spans);
-    lines.push((std::mem::take(cur_spans), w));
+    trim_trailing_space_range(cur_spans, &ir.text, 0);
+    let w = cell_width(cur_spans, &ir.text);
+    let finished = std::mem::replace(cur_spans, pool.pop().unwrap_or_default());
+    lines.push((finished, w));
     *cur_w = 0;
 }
 
@@ -263,28 +287,32 @@ fn flush_cell_line(
 /// exceed `max_w` so table borders stay aligned. Inline image placeholders stay
 /// on a single line (truncated if wider than `max_w`) so their byte range stays
 /// contiguous.
-fn wrap_cell(
-    cell: &[StyledSpan],
+fn wrap_cell_into(
+    ir: &mut IrBuilder,
+    cell: &[Span],
     max_w: usize,
     base_style: Option<Style>,
-) -> Vec<(Vec<StyledSpan>, usize)> {
-    let total_w = cell_width(cell);
+    lines: &mut Vec<(Vec<Span>, usize)>,
+    pool: &mut Vec<Vec<Span>>,
+) {
+    let total_w = cell_width(cell, &ir.text);
     if total_w <= max_w {
-        let mapped = cell
-            .iter()
-            .map(|s| {
-                let mut cloned = s.clone();
-                if let Some(base) = base_style {
-                    cloned.style = base.patched(cloned.style);
-                }
-                cloned
-            })
-            .collect();
-        return vec![(mapped, total_w)];
+        let mut out = pool.pop().unwrap_or_default();
+        out.clear();
+        out.reserve(cell.len());
+        for s in cell {
+            let mut span = *s;
+            if let Some(base) = base_style {
+                span.style = base.patched(span.style);
+            }
+            out.push(span);
+        }
+        lines.push((out, total_w));
+        return;
     }
 
-    let mut lines: Vec<(Vec<StyledSpan>, usize)> = Vec::new();
-    let mut cur_spans: Vec<StyledSpan> = Vec::new();
+    let mut cur_spans = pool.pop().unwrap_or_default();
+    cur_spans.clear();
     let mut cur_w = 0usize;
     let mut needs_break = false;
 
@@ -292,67 +320,78 @@ fn wrap_cell(
         let style = base_style.map_or(span.style, |b| b.patched(span.style));
 
         if span.image_idx.is_some() {
-            let w = span.display_width();
+            let w = span.display_width(&ir.text);
             if w <= max_w {
                 if needs_break || (!cur_spans.is_empty() && cur_w + w > max_w) {
-                    flush_cell_line(&mut lines, &mut cur_spans, &mut cur_w);
+                    flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
                     needs_break = false;
                 }
-                cur_spans.push(StyledSpan {
-                    text: span.text.clone(),
+                cur_spans.push(Span {
+                    start: span.start,
+                    end: span.end,
                     style,
                     image_idx: span.image_idx,
                 });
                 cur_w += w;
             } else {
                 if !cur_spans.is_empty() {
-                    flush_cell_line(&mut lines, &mut cur_spans, &mut cur_w);
+                    flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
                 }
                 needs_break = false;
                 let budget = max_w.saturating_sub(1);
-                let mut taken = String::new();
-                for ch in span.text.chars() {
-                    let cw = ch.width().unwrap_or(0);
-                    if cur_w + cw > budget {
-                        break;
+                let taken_len = {
+                    let text = span.text(&ir.text);
+                    let mut len = 0usize;
+                    for ch in text.chars() {
+                        let cw = ch.width().unwrap_or(0);
+                        if cur_w + cw > budget {
+                            break;
+                        }
+                        len += ch.len_utf8();
+                        cur_w += cw;
                     }
-                    taken.push(ch);
-                    cur_w += cw;
-                }
-                if !taken.is_empty() {
-                    cur_spans.push(StyledSpan {
-                        text: taken,
+                    len
+                };
+                if taken_len > 0 {
+                    cur_spans.push(Span {
+                        start: span.start,
+                        end: span.start + taken_len as u32,
                         style,
                         image_idx: span.image_idx,
                     });
                 }
                 if max_w > 0 {
-                    cur_spans.push(StyledSpan::new("…", base_style.unwrap_or_default()));
+                    let ellipsis = ir.ellipsis_span(base_style.unwrap_or_default());
+                    cur_spans.push(ellipsis);
                     cur_w += 1;
                 }
             }
             continue;
         }
 
-        let s = span.text.as_str();
-        let mut idx = 0;
-        while idx < s.len() {
-            let rest = &s[idx..];
-            let is_ws = rest.chars().next().is_some_and(char::is_whitespace);
-            let len = rest
-                .char_indices()
-                .find(|&(_, c)| c.is_whitespace() != is_ws)
-                .map_or(rest.len(), |(pos, _)| pos);
-            let chunk = &rest[..len];
+        let span_start = span.start as usize;
+        let span_end = span.end as usize;
+        let mut idx = span_start;
+        while idx < span_end {
+            let (is_ws, len, chunk_w) = {
+                let rest = &ir.text[idx..span_end];
+                let is_ws = rest.chars().next().is_some_and(char::is_whitespace);
+                let len = rest
+                    .char_indices()
+                    .find(|&(_, c)| c.is_whitespace() != is_ws)
+                    .map_or(rest.len(), |(pos, _)| pos);
+                (is_ws, len, rest[..len].width())
+            };
+            let chunk_start = idx as u32;
+            let chunk_end = (idx + len) as u32;
             idx += len;
 
-            let chunk_w = chunk.width();
             if is_ws {
                 if cur_spans.is_empty() || needs_break {
                     continue;
                 }
                 if cur_w + chunk_w <= max_w {
-                    push_merged_span(&mut cur_spans, chunk, style);
+                    ir.push_merged_span(&mut cur_spans, style, chunk_start, chunk_end);
                     cur_w += chunk_w;
                 } else {
                     needs_break = true;
@@ -361,88 +400,98 @@ fn wrap_cell(
             }
 
             if needs_break || (!cur_spans.is_empty() && cur_w + chunk_w > max_w) {
-                flush_cell_line(&mut lines, &mut cur_spans, &mut cur_w);
+                flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
                 needs_break = false;
             }
 
             if cur_w + chunk_w <= max_w {
-                push_merged_span(&mut cur_spans, chunk, style);
+                ir.push_merged_span(&mut cur_spans, style, chunk_start, chunk_end);
                 cur_w += chunk_w;
             } else {
-                let mut piece = String::new();
-                for ch in chunk.chars() {
-                    let cw = ch.width().unwrap_or(0);
-                    if cur_w + cw > max_w && (!piece.is_empty() || !cur_spans.is_empty()) {
-                        if !piece.is_empty() {
-                            push_merged_span(&mut cur_spans, &piece, style);
-                            piece.clear();
+                let mut piece_start = chunk_start;
+                let chunk_end = chunk_end as usize;
+                let mut pos = chunk_start as usize;
+                while pos < chunk_end {
+                    let (ch_len, cw) = {
+                        let ch = ir.text[pos..].chars().next().unwrap();
+                        (ch.len_utf8(), ch.width().unwrap_or(0))
+                    };
+                    if cur_w + cw > max_w && ((piece_start as usize) < pos || !cur_spans.is_empty())
+                    {
+                        if (piece_start as usize) < pos {
+                            ir.push_merged_span(&mut cur_spans, style, piece_start, pos as u32);
                         }
-                        flush_cell_line(&mut lines, &mut cur_spans, &mut cur_w);
+                        flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+                        piece_start = pos as u32;
                     }
-                    piece.push(ch);
                     cur_w += cw;
+                    pos += ch_len;
                 }
-                if !piece.is_empty() {
-                    push_merged_span(&mut cur_spans, &piece, style);
+                if (piece_start as usize) < chunk_end {
+                    ir.push_merged_span(&mut cur_spans, style, piece_start, chunk_end as u32);
                 }
             }
         }
     }
 
     if !cur_spans.is_empty() || lines.is_empty() {
-        flush_cell_line(&mut lines, &mut cur_spans, &mut cur_w);
+        flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
     }
-    lines
+    pool.push(cur_spans);
 }
 
-fn truncate_cell(
-    cell: &[StyledSpan],
+fn truncate_cell_into(
+    ir: &mut IrBuilder,
+    cell: &[Span],
     max_w: usize,
     base_style: Option<Style>,
-) -> (Vec<StyledSpan>, usize) {
-    let total_w = cell_width(cell);
+    out: &mut Vec<Span>,
+) -> usize {
+    let total_w = cell_width(cell, &ir.text);
     if total_w <= max_w {
-        let mapped = cell
-            .iter()
-            .map(|s| {
-                let mut cloned = s.clone();
-                if let Some(base) = base_style {
-                    cloned.style = base.patched(cloned.style);
-                }
-                cloned
-            })
-            .collect();
-        return (mapped, total_w);
+        for s in cell {
+            let mut span = *s;
+            if let Some(base) = base_style {
+                span.style = base.patched(span.style);
+            }
+            out.push(span);
+        }
+        return total_w;
     }
 
     let budget = max_w.saturating_sub(1);
-    let mut out = Vec::new();
     let mut used = 0usize;
     for s in cell {
         if used >= budget {
             break;
         }
-        let mut taken = String::new();
-        for ch in s.text.chars() {
-            let cw = ch.width().unwrap_or(0);
-            if used + cw > budget {
-                break;
+        let taken_len = {
+            let text = s.text(&ir.text);
+            let mut len = 0usize;
+            for ch in text.chars() {
+                let cw = ch.width().unwrap_or(0);
+                if used + cw > budget {
+                    break;
+                }
+                len += ch.len_utf8();
+                used += cw;
             }
-            taken.push(ch);
-            used += cw;
-        }
-        if !taken.is_empty() {
+            len
+        };
+        if taken_len > 0 {
             let style = base_style.map_or(s.style, |b| b.patched(s.style));
-            out.push(StyledSpan {
-                text: taken,
+            out.push(Span {
+                start: s.start,
+                end: s.start + taken_len as u32,
                 style,
                 image_idx: s.image_idx,
             });
         }
     }
     if max_w > 0 {
-        out.push(StyledSpan::new("…", base_style.unwrap_or_default()));
+        let ellipsis = ir.ellipsis_span(base_style.unwrap_or_default());
+        out.push(ellipsis);
         used += 1;
     }
-    (out, used)
+    used
 }

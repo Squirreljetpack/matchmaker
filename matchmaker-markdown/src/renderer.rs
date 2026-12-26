@@ -163,11 +163,12 @@ struct RenderEngine<'a, 'b> {
 
 impl RenderEngine<'_, '_> {
     fn current_style(&self) -> Style {
-        let mut acc = Style::new();
-        for s in &self.style_stack {
-            acc = acc.patched(*s);
-        }
-        acc
+        self.style_stack.last().copied().unwrap_or_default()
+    }
+
+    fn push_style(&mut self, style: Style) {
+        let accumulated = self.current_style().patched(style);
+        self.style_stack.push(accumulated);
     }
 
     fn blockquote_prefixes(&self) -> Vec<StyledSpan> {
@@ -524,7 +525,7 @@ impl RenderEngine<'_, '_> {
                 self.continuation = false;
                 self.heading_level = (level as usize).clamp(1, 6);
                 let style = self.theme.headers[self.heading_level - 1];
-                self.style_stack.push(style);
+                self.push_style(style);
             }
             Tag::BlockQuote(_) => {
                 self.before_child_block(true);
@@ -532,7 +533,7 @@ impl RenderEngine<'_, '_> {
                     self.theme.blockquote_prefix.clone(),
                     self.theme.blockquote_style,
                 )));
-                self.style_stack.push(self.theme.blockquote_style);
+                self.push_style(self.theme.blockquote_style);
             }
             Tag::CodeBlock(kind) => {
                 self.before_child_block(true);
@@ -585,11 +586,11 @@ impl RenderEngine<'_, '_> {
                 }));
                 self.pending_item_prefix = Some(prefix);
             }
-            Tag::Emphasis => self.style_stack.push(self.theme.italic),
-            Tag::Strong => self.style_stack.push(self.theme.bold),
-            Tag::Strikethrough => self.style_stack.push(self.theme.strikethrough),
+            Tag::Emphasis => self.push_style(self.theme.italic),
+            Tag::Strong => self.push_style(self.theme.bold),
+            Tag::Strikethrough => self.push_style(self.theme.strikethrough),
             Tag::Link { dest_url, .. } => {
-                self.style_stack.push(self.theme.link);
+                self.push_style(self.theme.link);
                 self.link_url = Some(dest_url.into_string());
                 self.link_text.clear();
             }

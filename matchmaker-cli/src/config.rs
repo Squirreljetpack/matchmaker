@@ -43,6 +43,10 @@ pub struct Config {
     #[serde(default)]
     pub tui: TerminalConfig,
 
+    // configure clipboard behavior
+    #[serde(default)]
+    pub clipboard: ClipboardConfig,
+
     // configure the preview command runner
     #[serde(default)]
     pub previewer: PreviewerConfig,

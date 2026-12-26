@@ -103,11 +103,6 @@ pub struct TerminalConfig {
     // unimplemented: currently favoring Execute2
     pub clear_after_execute: bool,
 
-    /// Whether to use OSC 52 for clipboard copying.
-    /// (This is not handled in the library and must be handled by library users)
-    pub osc52: bool,
-    /// Whether to drop the end of the output of the copy command if it is a new line
-    pub copy_trailing_newline: bool,
     /// Snapshot the terminal attributes at TUI start and restore them when the
     /// TUI pauses or exits, so foreground children cannot leak termios changes.
     /// Set programmatically by clients that execute foreground commands.
@@ -126,9 +121,27 @@ impl Default for TerminalConfig {
             extended_keys: true,
             clear_on_exit: true,
             clear_after_execute: true,
+            preserve_tty_mode: false,
+        }
+    }
+}
+
+/// Shared clipboard settings for matchmaker clients.
+#[partial(path, derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ClipboardConfig {
+    /// Whether to use OSC 52 for clipboard copying.
+    pub osc52: bool,
+    /// Whether to preserve a trailing newline on copied text.
+    pub copy_trailing_newline: bool,
+}
+
+impl Default for ClipboardConfig {
+    fn default() -> Self {
+        Self {
             osc52: true,
             copy_trailing_newline: false,
-            preserve_tty_mode: false,
         }
     }
 }

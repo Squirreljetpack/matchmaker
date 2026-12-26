@@ -381,6 +381,9 @@ Pager behavior (`ShowPreview`, `mm pager`, `mm image`) and `[markdown]` renderin
   - `percentage`, `p`: Height of the terminal used (percentage).
   - `min`, `max`: Height constraints in rows.
   - `scroll`: (`Aggressive`, `Lazy`, `Expansive` or `Compact`) How the terminal is scrolled up when the requested height does not fit below the cursor (default: `Aggressive`).
+
+### Clipboard Settings (`clipboard.`)
+
 - `osc52`: (bool) Execute copy actions using the OSC52 protocol (default: true).
 - `copy_trailing_newline`: (bool) Preserve a trailing newline in copied command output (default: false).
 

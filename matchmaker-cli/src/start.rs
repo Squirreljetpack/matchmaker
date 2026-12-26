@@ -535,6 +535,11 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     let Config {
         render,
         mut tui,
+        clipboard:
+            matchmaker::config::ClipboardConfig {
+                osc52,
+                copy_trailing_newline,
+            },
         previewer,
         matcher:
             MatcherConfig {
@@ -658,8 +663,6 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
         .with_scroll_debounce(render.ui.mouse_scroll_debounce_ms);
 
     // make matcher and matchmaker with matchmaker-and-matcher-maker
-    let copy_trailing_newline = tui.copy_trailing_newline;
-    let osc52 = tui.osc52;
     let show_preview_image_options = render.preview.image.clone();
     let (
         mut mm,

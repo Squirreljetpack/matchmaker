@@ -1,6 +1,15 @@
 //! Theme and ANSI/Ratatui styling primitives for terminal markdown rendering.
 
-use std::fmt::Write as _;
+/// Append the decimal representation of `value` (no leading zeros).
+fn push_u8_dec(out: &mut String, value: u8) {
+    if value >= 100 {
+        out.push((b'0' + value / 100) as char);
+    }
+    if value >= 10 {
+        out.push((b'0' + (value / 10) % 10) as char);
+    }
+    out.push((b'0' + value % 10) as char);
+}
 
 /// Base palette preset matching different terminal backgrounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -153,10 +162,16 @@ impl Style {
             match fg {
                 Color::Reset => out.push_str("39"),
                 Color::Ansi(c) => {
-                    let _ = write!(out, "38;5;{c}");
+                    out.push_str("38;5;");
+                    push_u8_dec(out, c);
                 }
                 Color::Rgb(r, g, b) => {
-                    let _ = write!(out, "38;2;{r};{g};{b}");
+                    out.push_str("38;2;");
+                    push_u8_dec(out, r);
+                    out.push(';');
+                    push_u8_dec(out, g);
+                    out.push(';');
+                    push_u8_dec(out, b);
                 }
             }
         }
@@ -165,10 +180,16 @@ impl Style {
             match bg {
                 Color::Reset => out.push_str("49"),
                 Color::Ansi(c) => {
-                    let _ = write!(out, "48;5;{c}");
+                    out.push_str("48;5;");
+                    push_u8_dec(out, c);
                 }
                 Color::Rgb(r, g, b) => {
-                    let _ = write!(out, "48;2;{r};{g};{b}");
+                    out.push_str("48;2;");
+                    push_u8_dec(out, r);
+                    out.push(';');
+                    push_u8_dec(out, g);
+                    out.push(';');
+                    push_u8_dec(out, b);
                 }
             }
         }

@@ -237,6 +237,62 @@ impl Style {
     }
 }
 
+#[cfg(feature = "ratatui")]
+impl From<ratatui::style::Color> for Color {
+    /// Named colors map to their ANSI palette index (`Red` = 1, `LightRed` = 9).
+    fn from(color: ratatui::style::Color) -> Self {
+        use ratatui::style::Color as R;
+        match color {
+            R::Reset => Self::Reset,
+            R::Black => Self::Ansi(0),
+            R::Red => Self::Ansi(1),
+            R::Green => Self::Ansi(2),
+            R::Yellow => Self::Ansi(3),
+            R::Blue => Self::Ansi(4),
+            R::Magenta => Self::Ansi(5),
+            R::Cyan => Self::Ansi(6),
+            R::Gray => Self::Ansi(7),
+            R::DarkGray => Self::Ansi(8),
+            R::LightRed => Self::Ansi(9),
+            R::LightGreen => Self::Ansi(10),
+            R::LightYellow => Self::Ansi(11),
+            R::LightBlue => Self::Ansi(12),
+            R::LightMagenta => Self::Ansi(13),
+            R::LightCyan => Self::Ansi(14),
+            R::White => Self::Ansi(15),
+            R::Indexed(i) => Self::Ansi(i),
+            R::Rgb(r, g, b) => Self::Rgb(r, g, b),
+        }
+    }
+}
+
+#[cfg(feature = "ratatui")]
+impl From<ratatui::style::Style> for Style {
+    /// Takes `fg`, `bg`, and the added modifiers this renderer supports.
+    fn from(style: ratatui::style::Style) -> Self {
+        use ratatui::style::Modifier;
+
+        let mut modifiers = Modifiers::EMPTY;
+        for (from, to) in [
+            (Modifier::BOLD, Modifiers::BOLD),
+            (Modifier::DIM, Modifiers::DIM),
+            (Modifier::ITALIC, Modifiers::ITALIC),
+            (Modifier::UNDERLINED, Modifiers::UNDERLINE),
+            (Modifier::REVERSED, Modifiers::REVERSED),
+            (Modifier::CROSSED_OUT, Modifiers::STRIKETHROUGH),
+        ] {
+            if style.add_modifier.contains(from) {
+                modifiers = modifiers.union(to);
+            }
+        }
+        Self {
+            fg: style.fg.map(Color::from),
+            bg: style.bg.map(Color::from),
+            modifiers,
+        }
+    }
+}
+
 /// Complete visual theme for rendering CommonMark elements.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

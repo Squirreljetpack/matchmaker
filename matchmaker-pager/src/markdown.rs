@@ -3,11 +3,10 @@
 
 use std::path::Path;
 
-use crossterm::style::{Attribute, Color as CColor};
-use matchmaker::{config::StyleSetting, utils::style_to_crossterm};
+use matchmaker::config::StyleSetting;
 use matchmaker_markdown::{
-    Color as MdColor, MermaidHandler, Modifiers as MdModifiers, RenderOptions, RenderedDocument,
-    Renderer, Style as MdStyle, TableOverflow, Theme, ThemeVariant,
+    MermaidHandler, RenderOptions, RenderedDocument, Renderer, Style as MdStyle, TableOverflow,
+    Theme, ThemeVariant,
 };
 
 use crate::config::{MarkdownConfig, MarkdownVariant};
@@ -86,56 +85,8 @@ impl MarkdownConfig {
     }
 }
 
-fn convert_color(c: CColor) -> Option<MdColor> {
-    match c {
-        CColor::Reset => Some(MdColor::Reset),
-        CColor::Black => Some(MdColor::Ansi(0)),
-        CColor::DarkRed => Some(MdColor::Ansi(1)),
-        CColor::DarkGreen => Some(MdColor::Ansi(2)),
-        CColor::DarkYellow => Some(MdColor::Ansi(3)),
-        CColor::DarkBlue => Some(MdColor::Ansi(4)),
-        CColor::DarkMagenta => Some(MdColor::Ansi(5)),
-        CColor::DarkCyan => Some(MdColor::Ansi(6)),
-        CColor::Grey => Some(MdColor::Ansi(7)),
-        CColor::DarkGrey => Some(MdColor::Ansi(8)),
-        CColor::Red => Some(MdColor::Ansi(9)),
-        CColor::Green => Some(MdColor::Ansi(10)),
-        CColor::Yellow => Some(MdColor::Ansi(11)),
-        CColor::Blue => Some(MdColor::Ansi(12)),
-        CColor::Magenta => Some(MdColor::Ansi(13)),
-        CColor::Cyan => Some(MdColor::Ansi(14)),
-        CColor::White => Some(MdColor::Ansi(15)),
-        CColor::AnsiValue(v) => Some(MdColor::Ansi(v)),
-        CColor::Rgb { r, g, b } => Some(MdColor::Rgb(r, g, b)),
-    }
-}
-
 fn convert_style(setting: StyleSetting) -> MdStyle {
-    let src = style_to_crossterm(setting.into_style_no_submodifiers());
-    let mut mods = MdModifiers::EMPTY;
-    if src.attributes.has(Attribute::Bold) {
-        mods = mods.union(MdModifiers::BOLD);
-    }
-    if src.attributes.has(Attribute::Dim) {
-        mods = mods.union(MdModifiers::DIM);
-    }
-    if src.attributes.has(Attribute::Italic) {
-        mods = mods.union(MdModifiers::ITALIC);
-    }
-    if src.attributes.has(Attribute::Underlined) {
-        mods = mods.union(MdModifiers::UNDERLINE);
-    }
-    if src.attributes.has(Attribute::Reverse) {
-        mods = mods.union(MdModifiers::REVERSED);
-    }
-    if src.attributes.has(Attribute::CrossedOut) {
-        mods = mods.union(MdModifiers::STRIKETHROUGH);
-    }
-    MdStyle {
-        fg: src.foreground_color.and_then(convert_color),
-        bg: src.background_color.and_then(convert_color),
-        modifiers: mods,
-    }
+    MdStyle::from(setting.into_style_no_submodifiers())
 }
 
 /// Page rendered markdown text fullscreen; uses `minus` when available and

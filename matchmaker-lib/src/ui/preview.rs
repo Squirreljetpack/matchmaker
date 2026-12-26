@@ -291,6 +291,24 @@ impl PreviewUI {
     pub fn is_wrap(&self) -> bool {
         self.config.wrap
     }
+    /// Override whether the preview pins its viewport to the tail of the buffer.
+    pub fn set_tail(&mut self, tail: bool) -> bool {
+        let changed = self.initial().tail != tail;
+        #[cfg(feature = "partial")]
+        {
+            self.initial.tail = tail;
+        }
+        #[cfg(not(feature = "partial"))]
+        {
+            self.config.initial.tail = tail;
+        }
+        if changed {
+            self.offset = 0;
+            self.attained_target = false;
+            self.jump = (false, 0);
+        }
+        changed
+    }
     /// The source text's offset of the first non-header line of text displayed.
     pub fn text_offset(&self) -> usize {
         #[cfg(feature = "image")]

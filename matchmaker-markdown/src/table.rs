@@ -1,10 +1,12 @@
 //! GFM table buffering, column width budgeting, alignment, and border drawing.
 
+use std::ops::Range;
+
 use pulldown_cmark::Alignment;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
-    ir::{IrBuilder, Span, trim_trailing_space_range},
+    ir::{IrBuilder, Span, push_merged_range, trim_trailing_space_range},
     renderer::TableOverflow,
     theme::{Style, Theme},
 };
@@ -22,8 +24,8 @@ pub(crate) struct TableBuilder {
 /// Reusable buffers for table rendering across rows and tables.
 #[derive(Default)]
 pub(crate) struct TableScratch {
-    wrapped: Vec<Vec<(Vec<Span>, usize)>>,
-    pool: Vec<Vec<Span>>,
+    spans: Vec<Span>,
+    wrapped: Vec<Vec<(Range<usize>, usize)>>,
 }
 
 impl TableBuilder {
@@ -99,6 +101,12 @@ impl TableBuilder {
 
         border_line(ir, prefix, &col_widths, '┌', '┬', '┐', theme.table_border);
 
+        let seps = [
+            ir.text_span("│ ", theme.table_border),
+            ir.text_span(" │ ", theme.table_border),
+            ir.text_span(" │", theme.table_border),
+        ];
+
         if !self.header.is_empty() {
             fill_row_wrapped(
                 ir,
@@ -108,11 +116,11 @@ impl TableBuilder {
                 overflow,
                 scratch,
             );
-            let seps = ir.table_separators(theme.table_border);
             render_row(
                 ir,
                 prefix,
                 &scratch.wrapped[..num_cols],
+                &scratch.spans,
                 &col_widths,
                 &self.alignments,
                 seps,
@@ -122,11 +130,11 @@ impl TableBuilder {
 
         for row in &self.rows {
             fill_row_wrapped(ir, row, &col_widths, None, overflow, scratch);
-            let seps = ir.table_separators(theme.table_border);
             render_row(
                 ir,
                 prefix,
                 &scratch.wrapped[..num_cols],
+                &scratch.spans,
                 &col_widths,
                 &self.alignments,
                 seps,
@@ -197,27 +205,24 @@ fn fill_row_wrapped(
     overflow: TableOverflow,
     scratch: &mut TableScratch,
 ) {
-    let TableScratch { wrapped, pool } = scratch;
+    let TableScratch { spans, wrapped } = scratch;
+    spans.clear();
     while wrapped.len() < col_widths.len() {
         wrapped.push(Vec::new());
     }
     for cell_lines in wrapped.iter_mut().take(col_widths.len()) {
-        for (mut spans, _) in cell_lines.drain(..) {
-            spans.clear();
-            pool.push(spans);
-        }
+        cell_lines.clear();
     }
     for (c, &col_w) in col_widths.iter().enumerate() {
         let cell = row.get(c).map_or(&[][..], Vec::as_slice);
         match overflow {
             TableOverflow::Truncate => {
-                let mut spans = pool.pop().unwrap_or_default();
-                spans.clear();
-                let used_w = truncate_cell_into(ir, cell, col_w, base_style, &mut spans);
-                wrapped[c].push((spans, used_w));
+                let start = spans.len();
+                let used_w = truncate_cell_into(ir, cell, col_w, base_style, spans);
+                wrapped[c].push((start..spans.len(), used_w));
             }
             TableOverflow::Wrap | TableOverflow::Overflow => {
-                wrap_cell_into(ir, cell, col_w, base_style, &mut wrapped[c], pool);
+                wrap_cell_into(ir, cell, col_w, base_style, &mut wrapped[c], spans);
             }
         }
     }
@@ -226,7 +231,8 @@ fn fill_row_wrapped(
 fn render_row(
     ir: &mut IrBuilder,
     prefix: &[Span],
-    wrapped: &[Vec<(Vec<Span>, usize)>],
+    wrapped: &[Vec<(Range<usize>, usize)>],
+    cell_spans: &[Span],
     col_widths: &[usize],
     alignments: &[Alignment],
     seps: [Span; 3],
@@ -239,9 +245,9 @@ fn render_row(
 
         for (c, &col_w) in col_widths.iter().enumerate() {
             let align = alignments.get(c).copied().unwrap_or(Alignment::None);
-            let (cell_spans, used_w) = wrapped[c]
+            let (line_spans, used_w) = wrapped[c]
                 .get(line_idx)
-                .map_or((&[][..], 0), |(s, w)| (s.as_slice(), *w));
+                .map_or((&[][..], 0), |(range, w)| (&cell_spans[range.clone()], *w));
             let pad = col_w.saturating_sub(used_w);
             let (pad_left, pad_right) = match align {
                 Alignment::Right => (pad, 0),
@@ -252,7 +258,7 @@ fn render_row(
                 let pad = ir.space_span(pad_left);
                 ir.push_span(pad);
             }
-            ir.push_spans(cell_spans);
+            ir.push_spans(line_spans);
             if pad_right > 0 {
                 let pad = ir.space_span(pad_right);
                 ir.push_span(pad);
@@ -271,15 +277,15 @@ fn render_row(
 
 fn flush_cell_line(
     ir: &mut IrBuilder,
-    lines: &mut Vec<(Vec<Span>, usize)>,
-    cur_spans: &mut Vec<Span>,
+    spans: &mut Vec<Span>,
+    line_start: &mut usize,
+    lines: &mut Vec<(Range<usize>, usize)>,
     cur_w: &mut usize,
-    pool: &mut Vec<Vec<Span>>,
 ) {
-    trim_trailing_space_range(cur_spans, &ir.text, 0);
-    let w = cell_width(cur_spans, &ir.text);
-    let finished = std::mem::replace(cur_spans, pool.pop().unwrap_or_default());
-    lines.push((finished, w));
+    trim_trailing_space_range(spans, &ir.text, *line_start);
+    let w = cell_width(&spans[*line_start..], &ir.text);
+    lines.push((*line_start..spans.len(), w));
+    *line_start = spans.len();
     *cur_w = 0;
 }
 
@@ -292,27 +298,24 @@ fn wrap_cell_into(
     cell: &[Span],
     max_w: usize,
     base_style: Option<Style>,
-    lines: &mut Vec<(Vec<Span>, usize)>,
-    pool: &mut Vec<Vec<Span>>,
+    lines: &mut Vec<(Range<usize>, usize)>,
+    spans: &mut Vec<Span>,
 ) {
     let total_w = cell_width(cell, &ir.text);
     if total_w <= max_w {
-        let mut out = pool.pop().unwrap_or_default();
-        out.clear();
-        out.reserve(cell.len());
+        let start = spans.len();
         for s in cell {
             let mut span = *s;
             if let Some(base) = base_style {
                 span.style = base.patched(span.style);
             }
-            out.push(span);
+            spans.push(span);
         }
-        lines.push((out, total_w));
+        lines.push((start..spans.len(), total_w));
         return;
     }
 
-    let mut cur_spans = pool.pop().unwrap_or_default();
-    cur_spans.clear();
+    let mut line_start = spans.len();
     let mut cur_w = 0usize;
     let mut needs_break = false;
 
@@ -322,11 +325,11 @@ fn wrap_cell_into(
         if span.image_idx.is_some() {
             let w = span.display_width(&ir.text);
             if w <= max_w {
-                if needs_break || (!cur_spans.is_empty() && cur_w + w > max_w) {
-                    flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+                if needs_break || (spans.len() > line_start && cur_w + w > max_w) {
+                    flush_cell_line(ir, spans, &mut line_start, lines, &mut cur_w);
                     needs_break = false;
                 }
-                cur_spans.push(Span {
+                spans.push(Span {
                     start: span.start,
                     end: span.end,
                     style,
@@ -334,8 +337,8 @@ fn wrap_cell_into(
                 });
                 cur_w += w;
             } else {
-                if !cur_spans.is_empty() {
-                    flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+                if spans.len() > line_start {
+                    flush_cell_line(ir, spans, &mut line_start, lines, &mut cur_w);
                 }
                 needs_break = false;
                 let budget = max_w.saturating_sub(1);
@@ -353,7 +356,7 @@ fn wrap_cell_into(
                     len
                 };
                 if taken_len > 0 {
-                    cur_spans.push(Span {
+                    spans.push(Span {
                         start: span.start,
                         end: span.start + taken_len as u32,
                         style,
@@ -362,7 +365,7 @@ fn wrap_cell_into(
                 }
                 if max_w > 0 {
                     let ellipsis = ir.ellipsis_span(base_style.unwrap_or_default());
-                    cur_spans.push(ellipsis);
+                    spans.push(ellipsis);
                     cur_w += 1;
                 }
             }
@@ -387,11 +390,18 @@ fn wrap_cell_into(
             idx += len;
 
             if is_ws {
-                if cur_spans.is_empty() || needs_break {
+                if spans.len() == line_start || needs_break {
                     continue;
                 }
                 if cur_w + chunk_w <= max_w {
-                    ir.push_merged_span(&mut cur_spans, style, chunk_start, chunk_end);
+                    push_merged_range(
+                        spans,
+                        line_start,
+                        &mut ir.text,
+                        style,
+                        chunk_start,
+                        chunk_end,
+                    );
                     cur_w += chunk_w;
                 } else {
                     needs_break = true;
@@ -399,13 +409,20 @@ fn wrap_cell_into(
                 continue;
             }
 
-            if needs_break || (!cur_spans.is_empty() && cur_w + chunk_w > max_w) {
-                flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+            if needs_break || (spans.len() > line_start && cur_w + chunk_w > max_w) {
+                flush_cell_line(ir, spans, &mut line_start, lines, &mut cur_w);
                 needs_break = false;
             }
 
             if cur_w + chunk_w <= max_w {
-                ir.push_merged_span(&mut cur_spans, style, chunk_start, chunk_end);
+                push_merged_range(
+                    spans,
+                    line_start,
+                    &mut ir.text,
+                    style,
+                    chunk_start,
+                    chunk_end,
+                );
                 cur_w += chunk_w;
             } else {
                 let mut piece_start = chunk_start;
@@ -416,28 +433,42 @@ fn wrap_cell_into(
                         let ch = ir.text[pos..].chars().next().unwrap();
                         (ch.len_utf8(), ch.width().unwrap_or(0))
                     };
-                    if cur_w + cw > max_w && ((piece_start as usize) < pos || !cur_spans.is_empty())
+                    if cur_w + cw > max_w
+                        && ((piece_start as usize) < pos || spans.len() > line_start)
                     {
                         if (piece_start as usize) < pos {
-                            ir.push_merged_span(&mut cur_spans, style, piece_start, pos as u32);
+                            push_merged_range(
+                                spans,
+                                line_start,
+                                &mut ir.text,
+                                style,
+                                piece_start,
+                                pos as u32,
+                            );
                         }
-                        flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+                        flush_cell_line(ir, spans, &mut line_start, lines, &mut cur_w);
                         piece_start = pos as u32;
                     }
                     cur_w += cw;
                     pos += ch_len;
                 }
                 if (piece_start as usize) < chunk_end {
-                    ir.push_merged_span(&mut cur_spans, style, piece_start, chunk_end as u32);
+                    push_merged_range(
+                        spans,
+                        line_start,
+                        &mut ir.text,
+                        style,
+                        piece_start,
+                        chunk_end as u32,
+                    );
                 }
             }
         }
     }
 
-    if !cur_spans.is_empty() || lines.is_empty() {
-        flush_cell_line(ir, lines, &mut cur_spans, &mut cur_w, pool);
+    if spans.len() > line_start || lines.is_empty() {
+        flush_cell_line(ir, spans, &mut line_start, lines, &mut cur_w);
     }
-    pool.push(cur_spans);
 }
 
 fn truncate_cell_into(

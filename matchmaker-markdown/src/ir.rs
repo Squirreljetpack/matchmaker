@@ -123,7 +123,6 @@ pub(crate) struct IrBuilder {
     pub(crate) images: Vec<RenderedImage>,
     spaces_start: u32,
     spaces_len: u32,
-    table_seps: Option<[Span; 3]>,
     ellipsis: Option<(u32, u32)>,
 }
 
@@ -136,7 +135,6 @@ impl IrBuilder {
             images: Vec::new(),
             spaces_start: 0,
             spaces_len: 0,
-            table_seps: None,
             ellipsis: None,
         }
     }
@@ -169,25 +167,13 @@ impl IrBuilder {
     /// Return a default-styled span referencing a shared run of spaces.
     pub(crate) fn space_span(&mut self, width: usize) -> Span {
         if width > self.spaces_len as usize {
-            let new_len = width.max((self.spaces_len as usize).saturating_mul(2));
-            let at_tail = self.spaces_len > 0
-                && self.spaces_start + self.spaces_len == self.text.len() as u32;
-            if at_tail {
-                let delta = new_len - self.spaces_len as usize;
-                self.text.reserve(delta);
-                for _ in 0..delta {
-                    self.text.push(' ');
-                }
-                self.spaces_len = new_len as u32;
-            } else {
-                let start = self.text.len() as u32;
-                self.text.reserve(new_len);
-                for _ in 0..new_len {
-                    self.text.push(' ');
-                }
-                self.spaces_start = start;
-                self.spaces_len = new_len as u32;
-            }
+            let new_len = width
+                .max((self.spaces_len as usize).saturating_mul(2))
+                .max(8);
+            let start = self.text.len() as u32;
+            self.text.extend(std::iter::repeat_n(' ', new_len));
+            self.spaces_start = start;
+            self.spaces_len = new_len as u32;
         }
         Span {
             start: self.spaces_start,
@@ -212,18 +198,6 @@ impl IrBuilder {
             style,
             image_idx: None,
         }
-    }
-
-    pub(crate) fn table_separators(&mut self, style: Style) -> [Span; 3] {
-        if let Some(seps) = self.table_seps {
-            return seps;
-        }
-        let left = self.text_span("│ ", style);
-        let mid = self.text_span(" │ ", style);
-        let right = self.text_span(" │", style);
-        let seps = [left, mid, right];
-        self.table_seps = Some(seps);
-        seps
     }
 
     pub(crate) fn line_mark(&self) -> usize {
@@ -274,22 +248,9 @@ impl IrBuilder {
 
 /// Copy an existing arena range to the tail, returning its new range.
 fn copy_range_to_tail(text: &mut String, start: u32, end: u32) -> (u32, u32) {
-    let len = (end - start) as usize;
     let dst_start = text.len();
-    if len == 0 {
-        return (dst_start as u32, dst_start as u32);
-    }
-    text.reserve(len);
-    // SAFETY: `start..end` is a valid UTF-8 slice of `text`, and the
-    // destination is the tail of the same valid buffer, so the copied bytes
-    // keep the string valid UTF-8.
-    unsafe {
-        let vec = text.as_mut_vec();
-        let ptr = vec.as_mut_ptr();
-        std::ptr::copy_nonoverlapping(ptr.add(start as usize), ptr.add(dst_start), len);
-        vec.set_len(dst_start + len);
-    }
-    (dst_start as u32, (dst_start + len) as u32)
+    text.extend_from_within(start as usize..end as usize);
+    (dst_start as u32, text.len() as u32)
 }
 
 /// Merge `start..end` into `last`; extend in place when contiguous, otherwise
@@ -309,7 +270,7 @@ fn merge_range(text: &mut String, mut last: Span, start: u32, end: u32) -> Span 
     last
 }
 
-fn push_merged_range(
+pub(crate) fn push_merged_range(
     spans: &mut Vec<Span>,
     min_len: usize,
     text: &mut String,

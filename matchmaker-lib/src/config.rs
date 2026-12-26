@@ -127,8 +127,11 @@ impl Default for TerminalConfig {
 }
 
 /// Shared clipboard settings for matchmaker clients.
-#[partial(path, derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[partial(
+    path,
+    derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClipboardConfig {
     /// Whether to use OSC 52 for clipboard copying.

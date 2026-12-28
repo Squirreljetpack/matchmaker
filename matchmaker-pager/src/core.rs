@@ -14,7 +14,7 @@ use std::{
 #[cfg(feature = "minus")]
 use std::sync::atomic::Ordering;
 
-use cba::broc::{TTY_OUT, tty_out_or_inherit};
+use cba::broc::tty_out_or_inherit;
 use log::info;
 
 use crate::config::PagerConfig;
@@ -161,30 +161,28 @@ pub fn build_input_register(
     input_register
 }
 
-/// Whether the interactive `minus` pager can run: stdout is a terminal, the
-/// controlling tty (`/dev/tty` on Unix, `CONOUT$` on Windows) is available as
-/// an output sink, or stderr is a terminal. Always `false` without the `minus`
+/// Whether the interactive `minus` pager can run: stdout is a terminal, stderr
+/// is a terminal, or the controlling tty (`/dev/tty` on Unix, `CONOUT$` on
+/// Windows) is available as an output sink. Always `false` without the `minus`
 /// feature.
 pub fn minus_available() -> bool {
-    cfg!(feature = "minus")
-        && (std::io::stdout().is_terminal() || TTY_OUT.is_some() || std::io::stderr().is_terminal())
+    #[cfg(feature = "minus")]
+    {
+        minus::sink::tty_available(true)
+    }
+    #[cfg(not(feature = "minus"))]
+    {
+        false
+    }
 }
 
-/// Point the pager at the controlling tty (or stderr if unavailable) when
-/// stdout is redirected; otherwise keep minus's default stdout sink, which the
-/// caller verified is a terminal. Returns `false` only when a tty sink was
-/// needed but could not be set up.
+/// Point the pager at an interactive terminal sink when stdout is redirected;
+/// otherwise keep minus's default stdout sink, which the caller verified is a
+/// terminal. Returns `false` only when a tty sink was needed but could not be
+/// set up.
 #[cfg(feature = "minus")]
 pub fn configure_tty_sink(pager: &Pager) -> bool {
-    if std::io::stdout().is_terminal() {
-        return true;
-    }
-    if let Some(tty) = TTY_OUT.as_ref().and_then(|tty| tty.try_clone().ok())
-        && pager.set_output_sink(tty).is_ok()
-    {
-        return true;
-    }
-    std::io::stderr().is_terminal() && pager.set_output_sink(std::io::stderr()).is_ok()
+    minus::sink::configure_tty_sink(pager, true)
 }
 
 /// Stream `stdout` into an interactive `minus` pager, killing the child when

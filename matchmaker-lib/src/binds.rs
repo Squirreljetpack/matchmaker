@@ -93,7 +93,7 @@ impl<A: ActionExt> BindMap<A> {
             key!(alt-up) => Action::VScroll(1),
             key!(alt-down) => Action::VScroll(-1),
             key!(alt-'/') => Action::NextPreview,
-            key!(alt-shift-'/') => Action::PrevPreview,
+            key!(alt-'?') => Action::PrevPreview,
             key!(alt-h) => Action::Help("".to_string()),
 
             key!(tab) => [Action::ToggleSelection, Action::Down(1)],

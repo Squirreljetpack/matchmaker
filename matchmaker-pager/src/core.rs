@@ -14,7 +14,9 @@ use std::{
 #[cfg(feature = "minus")]
 use std::sync::atomic::Ordering;
 
-use cba::broc::{TTY_HANDLE, tty_or_inherit};
+#[cfg(unix)]
+use cba::broc::TTY_HANDLE;
+use cba::broc::tty_or_inherit;
 use log::info;
 
 use crate::config::PagerConfig;
@@ -161,26 +163,51 @@ pub fn build_input_register(
     input_register
 }
 
+/// Open a writable handle to the controlling terminal (`/dev/tty` on Unix,
+/// `CONOUT$` on Windows).
+fn open_tty_output() -> Option<File> {
+    #[cfg(unix)]
+    {
+        TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok())
+    }
+    #[cfg(windows)]
+    {
+        // `CONOUT$` is the active console screen buffer. `read(true)` grants
+        // `GENERIC_READ`, which `GetConsoleMode` (`crossterm::tty::IsTty`)
+        // requires in order to recognize the handle as a terminal.
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("CONOUT$")
+            .ok()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
 /// Whether the interactive `minus` pager can run: stdout is a terminal, the
-/// controlling tty (`/dev/tty`) is available as an output sink, or stderr is a
-/// terminal. Always `false` without the `minus` feature.
+/// controlling tty (`/dev/tty` on Unix, `CONOUT$` on Windows) is available as
+/// an output sink, or stderr is a terminal. Always `false` without the `minus`
+/// feature.
 pub fn minus_available() -> bool {
     cfg!(feature = "minus")
         && (std::io::stdout().is_terminal()
-            || TTY_HANDLE.is_some()
+            || open_tty_output().is_some()
             || std::io::stderr().is_terminal())
 }
 
-/// Point the pager at the controlling tty (or stderr if `/dev/tty` is
-/// unavailable) when stdout is redirected; otherwise keep minus's default
-/// stdout sink, which the caller verified is a terminal. Returns `false` only
-/// when a tty sink was needed but could not be set up.
+/// Point the pager at the controlling tty (or stderr if unavailable) when
+/// stdout is redirected; otherwise keep minus's default stdout sink, which the
+/// caller verified is a terminal. Returns `false` only when a tty sink was
+/// needed but could not be set up.
 #[cfg(feature = "minus")]
 pub fn configure_tty_sink(pager: &Pager) -> bool {
     if std::io::stdout().is_terminal() {
         return true;
     }
-    if let Some(tty) = TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok())
+    if let Some(tty) = open_tty_output()
         && pager.set_output_sink(tty).is_ok()
     {
         return true;
@@ -788,6 +815,21 @@ pub fn wait_with_timeout(mut child: Child, timeout: Duration) {
 
     // there is a crate for this but for simplicity just forget about it
     // let _ = child.kill();
+}
+
+#[cfg(all(test, feature = "minus"))]
+mod tty_tests {
+    use minus::OutputSink;
+
+    #[test]
+    fn open_tty_output_reports_tty_when_available() {
+        if let Some(tty) = super::open_tty_output() {
+            assert!(
+                OutputSink::is_tty(&tty),
+                "open_tty_output handle must be recognized as a terminal by minus"
+            );
+        }
+    }
 }
 
 #[cfg(all(test, feature = "minus", feature = "image"))]

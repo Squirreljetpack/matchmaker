@@ -38,7 +38,10 @@ pub fn main() {
     let fmt = KeyCombinationFormat::default();
     let _ = execute!(
         stdout(),
-        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        PushKeyboardEnhancementFlags(
+            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+        )
     );
 
     println!("Type any key combination (remember that your terminal intercepts many ones)");

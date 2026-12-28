@@ -235,12 +235,12 @@ where
         }
 
         if self.config.extended_keys {
-            execute!(
-                backend,
-                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-            )
-            ._elog();
-            log::trace!("keyboard enhancement set");
+            let mut flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
+            if self.config.report_alternate_keys {
+                flags |= KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS;
+            }
+            execute!(backend, PushKeyboardEnhancementFlags(flags))._elog();
+            log::trace!("keyboard enhancement set: {flags:?}");
         }
 
         self.in_execute = false;

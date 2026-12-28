@@ -43,6 +43,7 @@ pub struct EventLoop<A: ActionExt> {
     fmt: KeyCombinationFormat,
 
     mouse_events: bool,
+    shift_symbol_fallback: bool,
     scroll_debounce: time::Duration,
     scroll_buffer: Vec<MouseEvent>,
     scroll_deadline: Option<std::pin::Pin<Box<time::Sleep>>>,
@@ -110,6 +111,7 @@ impl<A: ActionExt> EventLoop<A> {
             controller_tx,
 
             mouse_events: false,
+            shift_symbol_fallback: true,
             scroll_debounce: time::Duration::from_millis(0),
             scroll_buffer: Vec::new(),
             scroll_deadline: None,
@@ -183,6 +185,11 @@ impl<A: ActionExt> EventLoop<A> {
         self
     }
 
+    pub fn with_shift_symbol_fallback(mut self, enabled: bool) -> Self {
+        self.shift_symbol_fallback = enabled;
+        self
+    }
+
     pub fn with_scroll_debounce(mut self, ms: u64) -> Self {
         self.scroll_debounce = time::Duration::from_millis(ms);
         self
@@ -202,6 +209,21 @@ impl<A: ActionExt> EventLoop<A> {
     fn get_bind(&self, kind: TriggerKind) -> Option<Actions<A>> {
         let binds = self.binds.load();
         binds.get(&kind).cloned()
+    }
+
+    fn get_key_bind(&self, key: KeyCombination) -> Option<Actions<A>> {
+        let binds = self.binds.load();
+        if let Some(actions) = binds.get(&TriggerKind::Key(key)) {
+            return Some(actions.clone());
+        }
+        if self.shift_symbol_fallback {
+            for fallback in shift_symbol_fallbacks(key) {
+                if let Some(actions) = binds.get(&TriggerKind::Key(fallback)) {
+                    return Some(actions.clone());
+                }
+            }
+        }
+        None
     }
 
     fn handle_event(&mut self, e: Event) {
@@ -496,7 +518,7 @@ impl<A: ActionExt> EventLoop<A> {
                                     if let Some(key) = self.combiner.transform(k) {
                                         info!("{key:?}");
                                         let key = KeyCombination::normalized(key);
-                                        if let Some(actions) = self.get_bind(TriggerKind::Key(key)) {
+                                        if let Some(actions) = self.get_key_bind(key) {
                                             self.record_key(key.to_string());
                                             self.send_actions(actions, Some(key.to_string()));
                                         } else if let Some(c) = key_code_as_letter(key) {                                            self.send(RenderCommand::Action(Action::Char(c)));
@@ -684,6 +706,106 @@ fn key_code_as_letter(key: KeyCombination) -> Option<char> {
         } => Some(l.to_ascii_uppercase()),
         _ => None,
     }
+}
+
+/// US-layout punctuation pairs `(unshifted, shifted)`.
+const US_SYMBOL_PAIRS: [(char, char); 11] = [
+    ('/', '?'),
+    ('=', '+'),
+    ('-', '_'),
+    (',', '<'),
+    ('.', '>'),
+    (';', ':'),
+    ('\'', '"'),
+    ('[', '{'),
+    (']', '}'),
+    ('\\', '|'),
+    ('`', '~'),
+];
+
+/// Map a US-layout unshifted punctuation key to its shifted symbol (`'/'` -> `'?'`).
+fn us_shifted_symbol(base: char) -> Option<char> {
+    US_SYMBOL_PAIRS
+        .iter()
+        .find_map(|&(b, s)| (b == base).then_some(s))
+}
+
+/// Map a US-layout shifted punctuation symbol to its unshifted base key (`'?'` -> `'/'`).
+fn us_unshifted_symbol(shifted: char) -> Option<char> {
+    US_SYMBOL_PAIRS
+        .iter()
+        .find_map(|&(b, s)| (s == shifted).then_some(b))
+}
+
+/// Fallback bind keys bridging the three encodings terminals emit for shifted
+/// punctuation across platforms:
+///
+/// - Legacy Unix ANSI: `Char('?') | ALT` (drops `SHIFT`, translates glyph)
+/// - Kitty / CSI u Unix: `Char('/') | ALT | SHIFT` (keeps `SHIFT`, base key)
+/// - Windows Console API: `Char('?') | ALT | SHIFT` (keeps `SHIFT`, translates glyph)
+///
+/// Safety invariants:
+/// - Non-`Char` keys (`Delete`, `Backspace`, `Enter`, arrows) and alphanumeric
+///   characters are never translated, so `delete` vs `shift-delete`,
+///   `ctrl-backspace` vs `ctrl-shift-backspace`, and `a` vs `Shift-A` stay exact.
+/// - `SHIFT` is never stripped from an unshifted base key (`'/'`, `'='`, `'.'`,
+///   `'\\'`, `'-'`, …), so `alt-shift-/` can never fall back to `alt-/`.
+/// - Bare shifted symbols without `SHIFT` (`modifiers.is_empty()`, e.g. typing
+///   `?` or `+` in the query bar) do not fall back to `shift-<base>`.
+fn shift_symbol_fallbacks(key: KeyCombination) -> Vec<KeyCombination> {
+    let KeyCombination {
+        codes: crokey::OneToThree::One(crossterm::event::KeyCode::Char(c)),
+        modifiers,
+    } = key
+    else {
+        return Vec::new();
+    };
+    if c.is_alphanumeric() {
+        return Vec::new();
+    }
+
+    let mut fallbacks = Vec::with_capacity(2);
+    if modifiers.contains(KeyModifiers::SHIFT) {
+        if let Some(shifted) = us_shifted_symbol(c) {
+            // Kitty / CSI u base key + SHIFT -> legacy shifted glyph (no SHIFT),
+            // then Windows-style shifted glyph + SHIFT. Never strips SHIFT on `c`.
+            fallbacks.push(KeyCombination::one_key(
+                crossterm::event::KeyCode::Char(shifted),
+                modifiers - KeyModifiers::SHIFT,
+            ));
+            fallbacks.push(KeyCombination::one_key(
+                crossterm::event::KeyCode::Char(shifted),
+                modifiers,
+            ));
+        } else {
+            // Windows-style shifted glyph + SHIFT -> legacy shifted glyph (no SHIFT),
+            // then Kitty / CSI u base key + SHIFT.
+            fallbacks.push(KeyCombination::one_key(
+                crossterm::event::KeyCode::Char(c),
+                modifiers - KeyModifiers::SHIFT,
+            ));
+            if let Some(base) = us_unshifted_symbol(c) {
+                fallbacks.push(KeyCombination::one_key(
+                    crossterm::event::KeyCode::Char(base),
+                    modifiers,
+                ));
+            }
+        }
+    } else if !modifiers.is_empty()
+        && let Some(base) = us_unshifted_symbol(c)
+    {
+        // Legacy Unix ANSI modified shifted glyph (e.g. `Alt+?`) -> Kitty / CSI u
+        // base key + SHIFT (`alt-shift-/`), then Windows-style `alt-shift-?`.
+        fallbacks.push(KeyCombination::one_key(
+            crossterm::event::KeyCode::Char(base),
+            modifiers | KeyModifiers::SHIFT,
+        ));
+        fallbacks.push(KeyCombination::one_key(
+            crossterm::event::KeyCode::Char(c),
+            modifiers | KeyModifiers::SHIFT,
+        ));
+    }
+    fallbacks
 }
 
 /// Returns true if the given mouse event kind is a scroll event
@@ -1061,5 +1183,82 @@ mod tests {
             loop_handle.get_bind(TriggerKind::Key(key!(left))),
             Some(acs![Action::BackwardChar])
         );
+    }
+
+    #[test]
+    fn shift_symbol_fallbacks_bridge_windows_kitty_and_legacy_unix() {
+        use crate::acs;
+        use crate::binds::{bindmap, key};
+        use crossterm::event::KeyCode;
+
+        // Windows bare `?` (Char('?') | SHIFT) -> `?`
+        let win_q = KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::SHIFT);
+        assert_eq!(
+            shift_symbol_fallbacks(win_q),
+            vec![
+                key!('?'),
+                KeyCombination::one_key(KeyCode::Char('/'), KeyModifiers::SHIFT),
+            ]
+        );
+
+        // Windows Alt+Shift+/ (Char('?') | ALT | SHIFT) -> Alt+?, Alt+Shift+/
+        let win_alt_q =
+            KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+        assert_eq!(
+            shift_symbol_fallbacks(win_alt_q),
+            vec![
+                KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::ALT),
+                key!(alt - shift - '/'),
+            ]
+        );
+
+        // Kitty CSI u Alt+Shift+= (Char('=') | ALT | SHIFT) -> Alt++, Alt+Shift++ (never Alt+=)
+        let kitty_alt_eq = key!(alt - shift - '=');
+        assert_eq!(
+            shift_symbol_fallbacks(kitty_alt_eq),
+            vec![
+                KeyCombination::one_key(KeyCode::Char('+'), KeyModifiers::ALT),
+                KeyCombination::one_key(KeyCode::Char('+'), KeyModifiers::ALT | KeyModifiers::SHIFT),
+            ]
+        );
+        assert!(!shift_symbol_fallbacks(kitty_alt_eq).contains(&key!(alt - '=')));
+
+        // Legacy Unix Alt+Shift+/ (Char('?') | ALT) -> Alt+Shift+/, Alt+Shift+? (never Alt+/)
+        let legacy_alt_q = KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::ALT);
+        assert_eq!(
+            shift_symbol_fallbacks(legacy_alt_q),
+            vec![key!(alt - shift - '/'), win_alt_q]
+        );
+        assert!(!shift_symbol_fallbacks(legacy_alt_q).contains(&key!(alt - '/')));
+
+        // Letters, bare unshifted/shifted symbols without SHIFT, and non-Char keys
+        // produce no fallbacks (protects delete vs shift-delete, bare query typing).
+        assert!(
+            shift_symbol_fallbacks(KeyCombination::one_key(
+                KeyCode::Char('A'),
+                KeyModifiers::SHIFT,
+            ))
+            .is_empty()
+        );
+        assert!(shift_symbol_fallbacks(key!('?')).is_empty());
+        assert!(shift_symbol_fallbacks(key!(alt - '/')).is_empty());
+        assert!(shift_symbol_fallbacks(key!(shift - delete)).is_empty());
+
+        // Config flag disables fallback completely.
+        let binds: BindMap<NullActionExt> = bindmap!(
+            key!('?') => Action::SwitchPreview(None),
+            key!(alt - '/') => Action::NextPreview,
+        );
+        let enabled = EventLoop::with_binds(binds.clone()).with_shift_symbol_fallback(true);
+        assert_eq!(
+            enabled.get_key_bind(win_q),
+            Some(acs![Action::SwitchPreview(None)])
+        );
+        // Alt+Shift+/ must NOT collapse to Alt+/ when alt-shift-/ is unbound.
+        assert_eq!(enabled.get_key_bind(win_alt_q), None);
+        assert_eq!(enabled.get_key_bind(key!(alt - shift - '/')), None);
+
+        let disabled = EventLoop::with_binds(binds).with_shift_symbol_fallback(false);
+        assert_eq!(disabled.get_key_bind(win_q), None);
     }
 }

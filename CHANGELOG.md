@@ -1,3 +1,20 @@
+## [0.4.1] - 2026-12-28
+
+### 🚀 Features
+
+- *(config)* Default `min_width_from_cols` to false
+- Rework toasts: replace matching prefixes, support pinned entries via `ToastPin`/`toast_pin`, and clear a single prefix via `ClearToast`/`clear_toast`
+
+### 🐛 Bug Fixes
+
+- *(windows)* Report alternate keys and honor `ui.shift_symbol_fallback` for shifted symbol binds; canonicalize shifted binds
+- *(windows)* Use `CONOUT$` (buffered via `WriteConsoleW`) for pager/OSC52 output and `minus` tty sink helpers
+- *(windows)* Add `windows-sys` process cleanup, terminal queries, and input fixes
+
+### ⚙️ Miscellaneous Tasks
+
+- *(execute)* Adapt to `cba` 0.10's `SHELL: Vec<String>` API
+
 ## [0.4.0] - 2026-12-26
 
 ### 🚀 Features

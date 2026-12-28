@@ -2,7 +2,9 @@
 //!
 //! Only registered in interactive blocking execution environments.
 
-use std::io::{BufRead, BufReader, Write};
+#[cfg(any(unix, windows))]
+use std::io::{BufRead, BufReader};
+use std::io::Write;
 
 use matchmaker::nucleo::Worker;
 use matchmaker::{Line, MatchError, Matchmaker, PickOptions};
@@ -126,10 +128,19 @@ fn select_with_matchmaker(items: Vec<String>, prompt: Option<String>) -> Option<
     }
 }
 
+#[cfg(unix)]
+const TTY_IN: &str = "/dev/tty";
+#[cfg(unix)]
+const TTY_OUT: &str = "/dev/tty";
+#[cfg(windows)]
+const TTY_IN: &str = "CONIN$";
+#[cfg(windows)]
+const TTY_OUT: &str = "CONOUT$";
+
 fn print_tty(msg: &str) {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
-        if let Ok(mut tty) = std::fs::OpenOptions::new().write(true).open("/dev/tty") {
+        if let Ok(mut tty) = std::fs::OpenOptions::new().write(true).open(TTY_OUT) {
             let _ = tty.write_all(msg.as_bytes());
             let _ = tty.flush();
             return;
@@ -140,9 +151,9 @@ fn print_tty(msg: &str) {
 }
 
 fn read_tty_line() -> Option<String> {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
-        if let Ok(tty) = std::fs::File::open("/dev/tty") {
+        if let Ok(tty) = std::fs::File::open(TTY_IN) {
             let mut reader = BufReader::new(tty);
             let mut line = String::new();
             if reader.read_line(&mut line).is_ok() {

@@ -1,5 +1,6 @@
 //! Terminal mode preservation across foreground child processes.
 
+#[cfg(unix)]
 use std::sync::{Mutex, OnceLock};
 
 /// The terminal attributes captured once per process before the TUI changes them.

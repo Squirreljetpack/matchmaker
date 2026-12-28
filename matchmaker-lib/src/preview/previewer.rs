@@ -15,6 +15,7 @@ use crate::message::Event;
 use crate::preview::Preview;
 #[cfg(feature = "image")]
 use crate::preview::image_header::HeaderParser;
+use crate::utils::process::ChildGroup;
 use crate::utils::text::{scrub_line_styles, scrub_text_styles};
 
 #[derive(Debug, Default, strum_macros::Display, Clone)]
@@ -37,9 +38,9 @@ pub struct Previewer {
 
     paused: bool,
     /// Maintain a queue of child processes to improve cleanup reliability
-    procs: Vec<Child>,
+    procs: Vec<ChildGroup>,
     /// The currently executing child process
-    current: Option<(Child, JoinHandle<()>)>,
+    current: Option<(ChildGroup, JoinHandle<()>)>,
 
     pub config: PreviewerConfig,
     last: String,
@@ -254,12 +255,6 @@ impl Previewer {
 
                     cmd_builder.envs(variables);
 
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::process::CommandExt as _;
-                        cmd_builder.process_group(0);
-                    }
-
                     if !delay_clear {
                         self.buffer.clear();
                     }
@@ -268,36 +263,39 @@ impl Previewer {
                         let _ = event_tx.send(Event::PreviewStarted);
                     }
 
-                    if let Some(mut child) = cmd_builder._spawn() {
-                        if let Some(stdout) = child.stdout.take() {
-                            let cmd_str = cmd.clone();
-                            let try_lossy = self.config.try_lossy;
-                            #[cfg(feature = "image")]
-                            let images = self.config.images;
+                    match ChildGroup::spawn(&mut cmd_builder) {
+                        Ok(mut child) => {
+                            if let Some(stdout) = child.take_stdout() {
+                                let cmd_str = cmd.clone();
+                                let try_lossy = self.config.try_lossy;
+                                #[cfg(feature = "image")]
+                                let images = self.config.images;
 
-                            let handle = tokio::task::spawn_blocking(move || {
-                                // keep the terminal open while the command runs
-                                let _pty = pty_guard;
-                                stream_stdout(
-                                    stdout,
-                                    &worker_buf,
-                                    &cmd_str,
-                                    delay_clear,
-                                    try_lossy,
-                                    #[cfg(feature = "image")]
-                                    images,
-                                );
-                            });
-                            self.current = Some((child, handle))
-                        } else {
-                            error!("Failed to get stdout of preview command: {cmd}");
+                                let handle = tokio::task::spawn_blocking(move || {
+                                    // keep the terminal open while the command runs
+                                    let _pty = pty_guard;
+                                    stream_stdout(
+                                        stdout,
+                                        &worker_buf,
+                                        &cmd_str,
+                                        delay_clear,
+                                        try_lossy,
+                                        #[cfg(feature = "image")]
+                                        images,
+                                    );
+                                });
+                                self.current = Some((child, handle))
+                            } else {
+                                error!("Failed to get stdout of preview command: {cmd}");
+                                self.signal_dirty();
+                                self.clear_override();
+                            }
+                        }
+                        Err(e) => {
+                            error!("Failed to spawn preview command: {cmd}: {e}");
                             self.signal_dirty();
                             self.clear_override();
                         }
-                    } else {
-                        error!("Failed to spawn preview command: {cmd}");
-                        self.signal_dirty();
-                        self.clear_override();
                     }
                 }
                 PreviewMessage::Stop => {
@@ -324,13 +322,13 @@ impl Previewer {
         if self.procs.is_empty() {
             Ok(())
         } else {
-            Err(std::mem::take(&mut self.procs))
+            Err(self.procs.drain(..).map(ChildGroup::into_child).collect())
         }
     }
 
     fn dispatch_kill(&mut self) {
         if let Some((mut child, old)) = self.current.take() {
-            kill_child(&mut child);
+            child.kill();
             self.procs.push(child);
 
             drop(old);
@@ -345,7 +343,7 @@ impl Previewer {
     fn prune_procs(&mut self) {
         self.procs.retain_mut(|child| match child.try_wait() {
             Ok(None) => {
-                kill_child(child);
+                child.kill();
                 true
             }
             Ok(Some(_)) => false,
@@ -479,20 +477,6 @@ fn stream_stdout(
         init!(Override::None);
     }
     buffer.finish();
-}
-
-fn kill_child(child: &mut Child) {
-    let pid = child.id();
-
-    #[cfg(unix)]
-    {
-        use nix::sys::signal::{Signal, kill};
-        use nix::unistd::Pid;
-
-        let pgid = Pid::from_raw(-(pid as i32));
-        let _ = kill(pgid, Signal::SIGKILL);
-    }
-    let _ = child.kill();
 }
 
 #[cfg(test)]

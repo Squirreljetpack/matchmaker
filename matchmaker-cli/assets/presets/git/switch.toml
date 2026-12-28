@@ -105,7 +105,7 @@ prompt = "switch> "
 "@return" = "Accept"
 
 "@rm" = ["@delete", "Reload"]
-"ctrl-u" = ["Toast(update: running)", "@update", "Toast(update: done)", "Reload"]
+"ctrl-u" = ["ToastPin(update: running)", "@update", "Toast(update: done)", "Reload"]
 "alt-r" = ["@show remotes"]
 
 "ctrl-a" = ["@add remote", "Toast(remote: saved)", "Reload"]
@@ -160,38 +160,113 @@ prompt = "switch> "
 '''
 
 "@update" = '''
-ExecuteThen(
-set -e
-case "$MM_INDEX" in
-0)
-    branch={2}
-    if [[ "branch" == *":"* ]]; then
-        remote="${branch%%:*}"
-        echo "Fetching $remote..."
-        git fetch "$remote"
+ExecuteThen(#!lua
+local index = tonumber(env.MM_INDEX) or 0
+local ref = (state.current or {})[2] or ""
+local remote = env.LSREMOTE or "origin"
+
+local function git(args, cwd)
+    local opts = cwd and { cwd = cwd } or nil
+    return proc.run("git", args, opts)
+end
+
+local function trim(s)
+    return (s or ""):gsub("[%s]+$", "")
+end
+
+local function reason(r)
+    local msg = (r.stderr or ""):match("[^\r\n]+")
+    if not msg or msg == "" then
+        msg = (r.stdout or ""):match("[^\r\n]+")
+    end
+    return msg or ("git exited with status " .. tostring(r.code))
+end
+
+local function check(r)
+    if not r.ok then error(reason(r), 0) end
+    return r
+end
+
+local function update_branch(branch, cwd)
+    local upstream = git({ "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}" }, cwd)
+    if upstream.ok then
+        return check(git({ "pull", "--rebase", "--autostash" }, cwd))
+    end
+    local fetch = git({ "fetch", remote, "+refs/heads/" .. branch .. ":refs/remotes/" .. remote .. "/" .. branch }, cwd)
+    if fetch.ok then
+        return check(git({ "pull", "--rebase", "--autostash", remote, branch }, cwd))
+    end
+    return check(git({ "status", "-sb" }, cwd))
+end
+
+local function update_local_branch(branch)
+    local cur = git({ "branch", "--show-current" })
+    local current = cur.ok and trim(cur.stdout) or ""
+    local detached = ""
+    if current == "" then
+        local head = git({ "rev-parse", "HEAD" })
+        if head.ok then detached = trim(head.stdout) end
+    end
+    local function restore()
+        if current ~= "" then
+            git({ "switch", current })
+        elseif detached ~= "" then
+            git({ "switch", "--detach", detached })
+        end
+    end
+
+    local worktree = ""
+    local wt = git({ "worktree", "list", "--porcelain" })
+    if wt.ok then
+        local path = nil
+        for line in wt.stdout:gmatch("[^\r\n]+") do
+            local p = line:match("^worktree (.+)$")
+            if p then
+                path = p
+            elseif path and line == "branch refs/heads/" .. branch then
+                worktree = path
+                break
+            end
+        end
+    end
+
+    local st = worktree ~= "" and fs.stat(worktree) or nil
+    if current == branch then
+        update_branch(branch)
+    elseif st and st.is_dir then
+        update_branch(branch, worktree)
     else
-        current="$(git branch --show-current)"
-        git switch "$branch"
-        echo "Updating branch $branch..."
-        git pull --rebase --autostash
-        git status -sb
-        git switch "$current"
-    fi
-    ;;
-1)
-    echo "Fetching tags..."
-    git fetch --tags
-    ;;
-2)
-    remote="$(eval $LSREMOTE)"
-    echo "Fetching $remote..."
-    git fetch $remote
-    ;;
-3)
-    echo "Fetching all remotes (with prune)..."
-    git fetch --all --prune
-    ;;
-esac
+        local sw = git({ "switch", branch })
+        if not sw.ok then return end
+        local ok, err = pcall(update_branch, branch)
+        restore()
+        if not ok then error(err, 0) end
+    end
+end
+
+local function perform()
+    if index == 0 then
+        local colon_remote = ref:match("^([^:]+):")
+        if colon_remote then
+            check(git({ "fetch", colon_remote }))
+        else
+            update_local_branch(ref)
+        end
+    elseif index == 1 then
+        check(git({ "fetch", "--tags" }))
+    elseif index == 2 then
+        check(git({ "fetch", remote }))
+    elseif index == 3 then
+        check(git({ "fetch", "--all", "--prune" }))
+    end
+end
+
+local ok, err = pcall(perform)
+if not ok then
+    local msg = tostring(err):match("[^\r\n]+") or tostring(err)
+    if toast then toast("update: failed: " .. msg) end
+    os.exit(1)
+end
 )
 '''
 

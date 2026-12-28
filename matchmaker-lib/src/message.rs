@@ -72,6 +72,9 @@ bitflags! {
 
         /// Selection set changed
         const SelectionChange = 1 << 23;
+
+        /// User navigated results; hint to dismiss unpinned toasts
+        const ClearToast = 1 << 24;
     }
 }
 // ---------------------------------------------------------------------

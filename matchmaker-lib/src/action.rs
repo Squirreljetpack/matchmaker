@@ -274,6 +274,17 @@ impl std::str::FromStr for NullActionExt {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Actions<A: ActionExt = NullActionExt>(pub Vec<Action<A>>);
 
+impl<A: ActionExt> Action<A> {
+    /// Whether this action navigates the results list, dismissing unpinned
+    /// toasts via [`crate::message::Event::ClearToast`].
+    pub fn clears_toast(&self) -> bool {
+        matches!(
+            self,
+            Action::Up(_) | Action::Down(_) | Action::Pos(_) | Action::HalfPageDown | Action::HalfPageUp
+        )
+    }
+}
+
 impl<A: ActionExt> Default for Actions<A> {
     fn default() -> Self {
         Self(Vec::new())

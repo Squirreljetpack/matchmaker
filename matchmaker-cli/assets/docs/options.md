@@ -208,6 +208,7 @@ exact_match_bonus = 16
 - `tick_rate`: (number) Refresh rate of the UI (default 60).
 - `mouse_events`: (bool) Toggle mouse events (default true).
 - `mouse_horizontal_scroll`: (bool) Enable horizontal mouse wheel scrolling on results (default false).
+- `mouse_clears_toasts`: (bool) Clear unpinned toasts when mouse scrolling or clicking results (default true).
 - `mouse_scroll_debounce_ms`: (number) Debounce mouse scroll events in milliseconds. Set to 0 to disable debouncing.
 - `frame`, `f`: [Frame Settings](#frame-settings).
 - `outer_frame`, `of`: [Frame Settings](#frame-settings) drawn around the entire UI.

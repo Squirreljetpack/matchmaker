@@ -104,6 +104,7 @@ Actions can be bound to events:
 - `QueryChange` – Triggered whenever the input query changes.
 - `CursorChange` – Triggered when the selection cursor moves.
 - `CursorLost` – Triggered when there is no current result.
+- `ClearToast` – Triggered on user results navigation (`Up`, `Down`, `Pos`, `HalfPage*`, results scroll, left-click on results) to dismiss unpinned toasts.
 
 #### Preview & Overlay
 
@@ -329,19 +330,20 @@ Note: Commands executed via these actions have access to various [environment va
 
 ### UI & Display
 
-| Action               | Description                                                                                                                                                 |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SetHeader([str])`   | Set the header text; omit or pass empty to clear.                                                                                                           |
-| `PushHeader(str)`    | Append a column to the header.                                                                                                                              |
-| `SetFooter([str])`   | Set the footer text; omit or pass empty to clear.                                                                                                           |
-| `PushFooter(str)`    | Append a column to the footer.                                                                                                                              |
-| `SetPrompt([str])`   | Set the input prompt text; omit or pass empty to restore/clear.                                                                                             |
-| `SetStatus([str])`   | Set the status line template; omit or pass empty to restore/clear.                                                                                          |
-| `SetStyledPrompt(s)` | Update the input prompt.                                                                                                                                    |
-| `SetStyledStatus(s)` | Update the status line.                                                                                                                                     |
-| `Toast(msg)`         | Push a new toast entry: `prefix:message`, or just `message` without a prefix. The message supports the status line's style templates, without placeholders. |
-| `ToastJoin(msg)`     | Join a message onto the last toast with the same prefix, separated by `,`.                                                                                  |
-| `ClearToast`         | Clear the toast log.                                                                                                                                        |
+| Action               | Description                                                                                                                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SetHeader([str])`   | Set the header text; omit or pass empty to clear.                                                                                                                                                         |
+| `PushHeader(str)`    | Append a column to the header.                                                                                                                                                                            |
+| `SetFooter([str])`   | Set the footer text; omit or pass empty to clear.                                                                                                                                                         |
+| `PushFooter(str)`    | Append a column to the footer.                                                                                                                                                                            |
+| `SetPrompt([str])`   | Set the input prompt text; omit or pass empty to restore/clear.                                                                                                                                           |
+| `SetStatus([str])`   | Set the status line template; omit or pass empty to restore/clear.                                                                                                                                        |
+| `SetStyledPrompt(s)` | Update the input prompt.                                                                                                                                                                                  |
+| `SetStyledStatus(s)` | Update the status line.                                                                                                                                                                                   |
+| `Toast(msg)`         | Show a transient toast: `prefix:message` (replaces any existing toast with the same prefix), or `message` without a prefix. Cleared on navigation. Supports status style templates, without placeholders. |
+| `ToastPin(msg)`      | Show a pinned toast (`prefix:message` or `message`) that survives navigation until replaced by `Toast`/`ToastPin` with the same prefix or cleared.                                                        |
+| `ToastJoin(msg)`     | Join a message onto the last transient toast with the same prefix, separated by `,`.                                                                                                                      |
+| `ClearToast([pfx])`  | Clear the toast log, or remove only entries with the given prefix.                                                                                                                                        |
 
 \* See mm --doc template
 

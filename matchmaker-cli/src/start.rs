@@ -765,9 +765,9 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     };
 
     // ---------------------- register handlers ---------------------------
-    // the user moving on dismisses the messages left over from the last state
-    mm.register_event_handler(Event::QueryChange | Event::CursorChange, |_, _| {
-        toast::clear();
+    // user navigation dismisses unpinned toasts
+    mm.register_event_handler(Event::ClearToast, |_, _| {
+        toast::clear_unpinned();
     });
 
     // a second left click on the same results row within the configured

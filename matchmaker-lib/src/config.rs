@@ -168,6 +168,8 @@ pub struct UiConfig {
     pub mouse_events: bool,
     /// Enable horizontal mouse wheel scrolling on results.
     pub mouse_horizontal_scroll: bool,
+    /// Clear unpinned toasts when mouse scrolling or clicking results.
+    pub mouse_clears_toasts: bool,
     /// Debounce interval for mouse scroll events in milliseconds.
     /// When scroll events arrive within this window, they are buffered and sent
     /// together as a batch to avoid triggering multiple render cycles.
@@ -184,6 +186,7 @@ impl Default for UiConfig {
             tick_rate: 60,
             mouse_events: true,
             mouse_horizontal_scroll: false,
+            mouse_clears_toasts: true,
             mouse_scroll_debounce_ms: 0,
         }
     }

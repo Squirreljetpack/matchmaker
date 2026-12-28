@@ -67,10 +67,12 @@ pub enum MMAction {
     SetFooter(Option<String>),
     /// Push footer
     PushFooter(String),
-    /// Clear the toast log
-    ClearToast,
-    /// Push a toast: `prefix:message`
+    /// Clear the toast log, or remove entries with the given prefix
+    ClearToast(Option<String>),
+    /// Show a transient toast: `prefix:message` (replaces matching prefix) or `message`
     Toast(String),
+    /// Show a pinned toast: `prefix:message` (replaces matching prefix) or `message`
+    ToastPin(String),
     /// Join a message onto the last toast with the same prefix
     ToastJoin(String),
     /// Set status without interpreting style braces
@@ -206,6 +208,38 @@ fn parse_payload(payload: &str) -> (Span<'static>, Line<'static>) {
         Span::raw(prefix.to_owned()),
         StatusUI::parse_template_to_status_line(message),
     )
+}
+
+fn upsert_toast(discriminant: u8, payload: &str) {
+    let (prefix, message) = parse_payload(payload);
+    if prefix.content.is_empty() {
+        toast::Scoped(discriminant).push(prefix, message);
+        return;
+    }
+
+    toast::with_log(|log| {
+        let mut replaced = false;
+        log.retain_mut(|e| {
+            if e.prefix.content == prefix.content {
+                if !replaced {
+                    replaced = true;
+                    e.prefix = prefix.clone();
+                    e.message = vec![message.clone()];
+                    e.discriminant = discriminant;
+                    return true;
+                }
+                return false;
+            }
+            true
+        });
+        if !replaced {
+            log.push(toast::ToastEntry {
+                prefix,
+                message: vec![message],
+                discriminant,
+            });
+        }
+    });
 }
 
 /// Split a `prefix:message` payload and parse the message as a status-style
@@ -380,11 +414,15 @@ pub fn action_handler(
         MMAction::PushFooter(s) => {
             state.footer_ui.push(s);
         }
-        MMAction::ClearToast => toast::clear(),
-        MMAction::Toast(s) => {
-            let (prefix, message) = parse_payload(&s);
-            toast::Scoped(0).push(prefix, message);
+        MMAction::ClearToast(prefix) => {
+            if let Some(prefix) = prefix {
+                toast::remove(&prefix);
+            } else {
+                toast::clear();
+            }
         }
+        MMAction::Toast(s) => upsert_toast(0, &s),
+        MMAction::ToastPin(s) => upsert_toast(toast::PINNED, &s),
         MMAction::ToastJoin(s) => {
             let (prefix, message) = parse_payload(&s);
             toast::Scoped(0).join(prefix, message);
@@ -616,7 +654,7 @@ enum_from_str_display! {
     MMAction;
 
     units:
-    HistoryUp, HistoryDown, ReloadPrev, ClearToast;
+    HistoryUp, HistoryDown, ReloadPrev;
 
     // Displayed, but never parsed from config.
     internal:
@@ -624,14 +662,14 @@ enum_from_str_display! {
 
 
     tuples:
-    Bind, Unbind, PushBind, PopBind, SetMode, PushMode, ExecuteOrConfirm, ExecuteAndQuit, BecomeOrConfirm, BecomeOrResume, Transform, TransformConfig, SetStyledPrompt, SetStyledStatus, PushHeader, PushFooter, Toast, ToastJoin,
+    Bind, Unbind, PushBind, PopBind, SetMode, PushMode, ExecuteOrConfirm, ExecuteAndQuit, BecomeOrConfirm, BecomeOrResume, Transform, TransformConfig, SetStyledPrompt, SetStyledStatus, PushHeader, PushFooter, Toast, ToastPin, ToastJoin,
     Copy, CopyAsync;
 
     defaults:
     (PopMode, String::new()), (RunPreview, String::new());
 
     options:
-    SetPrompt, SetHeader, SetFooter, SetStatus, Filtering, ReloadNext, Sort, SortNumeric, SortReverse, SortThreshold, ShowPreview;
+    SetPrompt, SetHeader, SetFooter, SetStatus, ClearToast, Filtering, ReloadNext, Sort, SortNumeric, SortReverse, SortThreshold, ShowPreview;
 
     lossy:
     ;

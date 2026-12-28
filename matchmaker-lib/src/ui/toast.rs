@@ -15,6 +15,10 @@ use ratatui::{
 
 use crate::config::{FrameSetting, ToastConfig};
 
+/// Discriminant bit marking a pinned entry (odd discriminants survive
+/// [`clear_unpinned`], even discriminants are cleared).
+pub const PINNED: u8 = 1;
+
 /// A toast entry: a prefix rendered once, followed by its messages joined
 /// with `, `.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +143,12 @@ pub fn pop(n: usize) {
 /// Remove every entry.
 pub fn clear() {
     log().clear();
+}
+
+/// Remove every unpinned entry (even discriminant, i.e. `(discriminant & PINNED) == 0`),
+/// returning whether any entry was removed.
+pub fn clear_unpinned() -> bool {
+    retain(|e| (e.discriminant & PINNED) != 0)
 }
 
 /// Retain only the entries for which `f` returns `true`, returning whether

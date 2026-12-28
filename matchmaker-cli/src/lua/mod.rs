@@ -214,6 +214,28 @@ fn set_action_globals(lua: &Lua, render_tx: RenderSender<MMAction>) -> Result<()
         })
         .map_err(|e| e.to_string())?;
 
+    let toast_pin_tx = render_tx.clone();
+    let toast_pin = lua
+        .create_function(move |_, msg: String| {
+            toast_pin_tx
+                .send(RenderCommand::Action(Action::Custom(MMAction::ToastPin(
+                    msg,
+                ))))
+                .map_err(|e| mlua::Error::RuntimeError(e.to_string()))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let clear_toast_tx = render_tx.clone();
+    let clear_toast = lua
+        .create_function(move |_, prefix: Option<String>| {
+            clear_toast_tx
+                .send(RenderCommand::Action(Action::Custom(MMAction::ClearToast(
+                    prefix,
+                ))))
+                .map_err(|e| mlua::Error::RuntimeError(e.to_string()))
+        })
+        .map_err(|e| e.to_string())?;
+
     let send_action = lua
         .create_function(move |_, spec: String| -> mlua::Result<()> {
             let action: Action<MMAction> = spec.parse().map_err(mlua::Error::RuntimeError)?;
@@ -225,6 +247,12 @@ fn set_action_globals(lua: &Lua, render_tx: RenderSender<MMAction>) -> Result<()
 
     let globals = lua.globals();
     globals.set("toast", toast).map_err(|e| e.to_string())?;
+    globals
+        .set("toast_pin", toast_pin)
+        .map_err(|e| e.to_string())?;
+    globals
+        .set("clear_toast", clear_toast)
+        .map_err(|e| e.to_string())?;
     globals
         .set("send_action", send_action)
         .map_err(|e| e.to_string())

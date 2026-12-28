@@ -45,7 +45,7 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
     match mouse.kind {
         MouseEventKind::Down(button) => {
             emit_click(
-                pos, button, layout, state, picker_ui, footer_ui, &ui.toast, preview_ui, bind_tx,
+                pos, button, layout, state, picker_ui, footer_ui, &ui, preview_ui, bind_tx,
             );
         }
         MouseEventKind::ScrollDown
@@ -145,6 +145,9 @@ fn handle_mouse_scroll<T: SSS, D: 'static>(
                 }
             } else {
                 state.insert(Event::ResultsScrolled);
+                if state.ui.config.mouse_clears_toasts {
+                    state.insert(Event::ClearToast);
+                }
                 let next = matches!(kind, MouseEventKind::ScrollDown) ^ state.ui.reverse();
                 return if next {
                     state.picker_ui.results.cursor_next()
@@ -394,17 +397,23 @@ fn emit_click<A: ActionExt, T: SSS, D>(
     state: &mut State,
     picker_ui: &mut PickerUI<T, D>,
     footer_ui: &DisplayUI,
-    toast_ui: &ToastUI,
+    ui: &UI,
     preview_ui: &Option<PreviewUI>,
     bind_tx: &BindSender<A>,
 ) {
     let Some(click) = Click::resolve(
-        pos, button, layout, state, picker_ui, footer_ui, toast_ui, preview_ui,
+        pos, button, layout, state, picker_ui, footer_ui, &ui.toast, preview_ui,
     ) else {
         return;
     };
 
     state.insert(Event::Clicked);
+    if ui.config.mouse_clears_toasts
+        && click.button == MouseButton::Left
+        && matches!(click.target, ClickTarget::Results { .. })
+    {
+        state.insert(Event::ClearToast);
+    }
     click.process(&mut picker_ui.query, &mut picker_ui.results, bind_tx);
     state.set_click(click);
 }
@@ -656,11 +665,11 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
-            &ui.toast,
+            &ui,
             &None,
             &bind_tx,
         );
-        assert_eq!(state.events, Event::Clicked);
+        assert_eq!(state.events, Event::Clicked | Event::ClearToast);
         assert_eq!(
             state.click(),
             Some(&Click {
@@ -685,7 +694,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
-            &ui.toast,
+            &ui,
             &None,
             &bind_tx,
         );
@@ -700,7 +709,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
-            &ui.toast,
+            &ui,
             &None,
             &bind_tx,
         );
@@ -747,7 +756,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
-            &ui.toast,
+            &ui,
             &None,
             &bind_tx,
         );
@@ -773,7 +782,7 @@ mod test {
             &mut state,
             &mut picker,
             &footer,
-            &ui.toast,
+            &ui,
             &None,
             &bind_tx,
         );

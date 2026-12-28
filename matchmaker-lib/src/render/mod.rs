@@ -279,6 +279,9 @@ pub(crate) async fn render_loop<W: Write, T: SSS, D: 'static, S, A: ActionExt>(
                         filtering,
                         ..
                     } = &mut picker_ui;
+                    if action.clears_toast() {
+                        state.insert(Event::ClearToast);
+                    }
                     match action {
                         Action::Select => {
                             if let Some((idx, _)) = worker.get_nth_indexed(results.index()) {

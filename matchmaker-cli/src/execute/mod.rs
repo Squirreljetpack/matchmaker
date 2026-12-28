@@ -40,7 +40,7 @@ pub(crate) fn build_command(strategy: &CommandStrategy, shell: &[OsString]) -> O
                 shell
                     .first()
                     .cloned()
-                    .unwrap_or_else(|| OsString::from(SHELL.0.as_str())),
+                    .unwrap_or_else(|| OsString::from(&SHELL[0])),
             );
             cmd.arg(path);
             cmd.args(args);

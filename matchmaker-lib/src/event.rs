@@ -2,15 +2,14 @@ use crate::action::{Action, ActionExt, Actions, NullActionExt};
 use crate::binds::{BindMap, BindMapExt, ResolvedBindMap, SimpleMouseEvent, TriggerKind};
 use crate::message::{ActionFilter, BindDirective, Event, RenderCommand};
 use crate::tui::ReplyFilter;
+use crate::utils::key::{key_code_as_letter, shift_symbol_fallbacks};
 use anyhow::Result;
 use arc_swap::ArcSwap;
 use cba::bait::ResultExt;
 use cba::bath::PathExt;
 use cba::{_info, unwrap};
 use crokey::{Combiner, KeyCombination, KeyCombinationFormat, key};
-use crossterm::event::{
-    Event as CrosstermEvent, EventStream, KeyModifiers, MouseEvent, MouseEventKind,
-};
+use crossterm::event::{Event as CrosstermEvent, EventStream, MouseEvent, MouseEventKind};
 use futures::stream::StreamExt;
 use log::{debug, error, info, warn};
 use ratatui::layout::Rect;
@@ -43,6 +42,7 @@ pub struct EventLoop<A: ActionExt> {
     fmt: KeyCombinationFormat,
 
     mouse_events: bool,
+    shift_symbol_fallback: bool,
     scroll_debounce: time::Duration,
     scroll_buffer: Vec<MouseEvent>,
     scroll_deadline: Option<std::pin::Pin<Box<time::Sleep>>>,
@@ -110,6 +110,7 @@ impl<A: ActionExt> EventLoop<A> {
             controller_tx,
 
             mouse_events: false,
+            shift_symbol_fallback: true,
             scroll_debounce: time::Duration::from_millis(0),
             scroll_buffer: Vec::new(),
             scroll_deadline: None,
@@ -183,6 +184,11 @@ impl<A: ActionExt> EventLoop<A> {
         self
     }
 
+    pub fn with_shift_symbol_fallback(mut self, enabled: bool) -> Self {
+        self.shift_symbol_fallback = enabled;
+        self
+    }
+
     pub fn with_scroll_debounce(mut self, ms: u64) -> Self {
         self.scroll_debounce = time::Duration::from_millis(ms);
         self
@@ -202,6 +208,21 @@ impl<A: ActionExt> EventLoop<A> {
     fn get_bind(&self, kind: TriggerKind) -> Option<Actions<A>> {
         let binds = self.binds.load();
         binds.get(&kind).cloned()
+    }
+
+    fn get_key_bind(&self, key: KeyCombination) -> Option<Actions<A>> {
+        let binds = self.binds.load();
+        if let Some(actions) = binds.get(&TriggerKind::Key(key)) {
+            return Some(actions.clone());
+        }
+        if self.shift_symbol_fallback {
+            for fallback in shift_symbol_fallbacks(key) {
+                if let Some(actions) = binds.get(&TriggerKind::Key(fallback)) {
+                    return Some(actions.clone());
+                }
+            }
+        }
+        None
     }
 
     fn handle_event(&mut self, e: Event) {
@@ -496,7 +517,7 @@ impl<A: ActionExt> EventLoop<A> {
                                     if let Some(key) = self.combiner.transform(k) {
                                         info!("{key:?}");
                                         let key = KeyCombination::normalized(key);
-                                        if let Some(actions) = self.get_bind(TriggerKind::Key(key)) {
+                                        if let Some(actions) = self.get_key_bind(key) {
                                             self.record_key(key.to_string());
                                             self.send_actions(actions, Some(key.to_string()));
                                         } else if let Some(c) = key_code_as_letter(key) {                                            self.send(RenderCommand::Action(Action::Char(c)));
@@ -669,20 +690,6 @@ impl<A: ActionExt> EventLoop<A> {
         for mouse in buffered {
             self.send(RenderCommand::Mouse(mouse));
         }
-    }
-}
-
-fn key_code_as_letter(key: KeyCombination) -> Option<char> {
-    match key {
-        KeyCombination {
-            codes: crokey::OneToThree::One(crossterm::event::KeyCode::Char(l)),
-            modifiers: KeyModifiers::NONE,
-        } => Some(l),
-        KeyCombination {
-            codes: crokey::OneToThree::One(crossterm::event::KeyCode::Char(l)),
-            modifiers: KeyModifiers::SHIFT,
-        } => Some(l.to_ascii_uppercase()),
-        _ => None,
     }
 }
 
@@ -1061,5 +1068,44 @@ mod tests {
             loop_handle.get_bind(TriggerKind::Key(key!(left))),
             Some(acs![Action::BackwardChar])
         );
+    }
+
+    #[test]
+    fn shift_symbol_fallback_dispatches_platform_variants_without_collapsing() {
+        use crate::acs;
+        use crate::binds::{bindmap, key};
+        use crossterm::event::{KeyCode, KeyModifiers};
+
+        let win_q = KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::SHIFT);
+        let win_alt_q =
+            KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+        let legacy_alt_q = KeyCombination::one_key(KeyCode::Char('?'), KeyModifiers::ALT);
+
+        let binds: BindMap<NullActionExt> = bindmap!(
+            key!('?') => Action::SwitchPreview(None),
+            key!(alt - shift - '/') => Action::NextPreview,
+            key!(alt - '/') => Action::Quit(0),
+        );
+        let enabled = EventLoop::with_binds(binds.clone()).with_shift_symbol_fallback(true);
+        assert_eq!(
+            enabled.get_key_bind(win_q),
+            Some(acs![Action::SwitchPreview(None)])
+        );
+        assert_eq!(
+            enabled.get_key_bind(win_alt_q),
+            Some(acs![Action::NextPreview])
+        );
+        assert_eq!(
+            enabled.get_key_bind(legacy_alt_q),
+            Some(acs![Action::NextPreview])
+        );
+
+        let only_alt_slash: BindMap<NullActionExt> = bindmap!(key!(alt - '/') => Action::Quit(0));
+        let enabled = EventLoop::with_binds(only_alt_slash).with_shift_symbol_fallback(true);
+        assert_eq!(enabled.get_key_bind(win_alt_q), None);
+        assert_eq!(enabled.get_key_bind(key!(alt - shift - '=')), None);
+
+        let disabled = EventLoop::with_binds(binds).with_shift_symbol_fallback(false);
+        assert_eq!(disabled.get_key_bind(win_q), None);
     }
 }

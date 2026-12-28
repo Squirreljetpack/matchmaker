@@ -2,6 +2,7 @@ mod percentage;
 pub use percentage::Percentage;
 
 pub mod crossterm;
+pub(crate) mod key;
 pub mod serde;
 pub mod string;
 pub mod text;

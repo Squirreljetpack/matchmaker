@@ -11,7 +11,7 @@ use std::{
 
 use cba::{
     bait::ResultExt,
-    broc::{CommandExt, EnvVars, SHELL, tty_or_inherit},
+    broc::{CommandExt, EnvVars, SHELL, tty_in_or_inherit},
 };
 use matchmaker::tui::TtyMode;
 
@@ -181,7 +181,7 @@ pub fn run_execute(
         let mut command = build_command(strategy, shell)?;
         command
             .envs(envs.as_strs())
-            .stdin(tty_or_inherit())
+            .stdin(tty_in_or_inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit());
         let status = command.status()._elog()?;
@@ -209,7 +209,7 @@ pub fn run_execute_silent(
             return;
         }
         if let Some(mut command) = build_command(&strategy, &shell) {
-            command.envs(envs.as_strs()).stdin(tty_or_inherit());
+            command.envs(envs.as_strs()).stdin(tty_in_or_inherit());
             let _ = command._spawn();
         }
     });

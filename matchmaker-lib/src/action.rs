@@ -280,7 +280,11 @@ impl<A: ActionExt> Action<A> {
     pub fn clears_toast(&self) -> bool {
         matches!(
             self,
-            Action::Up(_) | Action::Down(_) | Action::Pos(_) | Action::HalfPageDown | Action::HalfPageUp
+            Action::Up(_)
+                | Action::Down(_)
+                | Action::Pos(_)
+                | Action::HalfPageDown
+                | Action::HalfPageUp
         )
     }
 }

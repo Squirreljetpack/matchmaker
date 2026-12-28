@@ -631,6 +631,7 @@ pub async fn start(config: Config, no_read: bool, context: usize) -> Result<(), 
     let event_loop = EventLoop::with_binds(binds)
         .with_tick_rate(render.ui.tick_rate)
         .with_mouse_events(render.ui.mouse_events)
+        .with_shift_symbol_fallback(render.ui.shift_symbol_fallback)
         .with_scroll_debounce(render.ui.mouse_scroll_debounce_ms);
 
     // make matcher and matchmaker with matchmaker-and-matcher-maker

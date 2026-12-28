@@ -94,6 +94,10 @@ pub struct TerminalConfig {
     pub stream: IoStream, // consumed
     pub restore_fullscreen: bool,
     pub extended_keys: bool,
+    /// Include `REPORT_ALTERNATE_KEYS` when pushing Kitty keyboard enhancement
+    /// flags (`extended_keys`), so compliant terminals report layout-resolved
+    /// shifted symbols (e.g. `alt-?`, `alt-+`) instead of base+shift.
+    pub report_alternate_keys: bool,
     pub sleep_ms: u64, // necessary to give ratatui a small delay before resizing after entering and exiting
     #[serde(flatten)]
     #[partial(recurse)]
@@ -119,6 +123,7 @@ impl Default for TerminalConfig {
             sleep_ms: 100,
             layout: Option::default(),
             extended_keys: true,
+            report_alternate_keys: true,
             clear_on_exit: true,
             clear_after_execute: true,
             preserve_tty_mode: false,
@@ -175,6 +180,10 @@ pub struct UiConfig {
     /// together as a batch to avoid triggering multiple render cycles.
     /// Set to 0 to disable debouncing (default: 100).
     pub mouse_scroll_debounce_ms: u64,
+    /// Cross-match shifted punctuation bindings across legacy ANSI, Kitty CSI u,
+    /// and Windows console encodings (e.g. `?` <-> `shift-?`, `alt-+` <-> `alt-shift-=`).
+    /// Disable on non-US keyboard layouts if US shifted-symbol pairs cause unwanted matches.
+    pub shift_symbol_fallback: bool,
 }
 
 impl Default for UiConfig {
@@ -188,6 +197,7 @@ impl Default for UiConfig {
             mouse_horizontal_scroll: false,
             mouse_clears_toasts: true,
             mouse_scroll_debounce_ms: 0,
+            shift_symbol_fallback: true,
         }
     }
 }

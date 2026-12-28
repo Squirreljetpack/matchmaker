@@ -14,7 +14,7 @@ use std::{
 #[cfg(feature = "minus")]
 use std::sync::atomic::Ordering;
 
-use cba::broc::{TTY_HANDLE, tty_or_inherit};
+use cba::broc::{TTY_OUT, tty_out_or_inherit};
 use log::info;
 
 use crate::config::PagerConfig;
@@ -162,25 +162,24 @@ pub fn build_input_register(
 }
 
 /// Whether the interactive `minus` pager can run: stdout is a terminal, the
-/// controlling tty (`/dev/tty`) is available as an output sink, or stderr is a
-/// terminal. Always `false` without the `minus` feature.
+/// controlling tty (`/dev/tty` on Unix, `CONOUT$` on Windows) is available as
+/// an output sink, or stderr is a terminal. Always `false` without the `minus`
+/// feature.
 pub fn minus_available() -> bool {
     cfg!(feature = "minus")
-        && (std::io::stdout().is_terminal()
-            || TTY_HANDLE.is_some()
-            || std::io::stderr().is_terminal())
+        && (std::io::stdout().is_terminal() || TTY_OUT.is_some() || std::io::stderr().is_terminal())
 }
 
-/// Point the pager at the controlling tty (or stderr if `/dev/tty` is
-/// unavailable) when stdout is redirected; otherwise keep minus's default
-/// stdout sink, which the caller verified is a terminal. Returns `false` only
-/// when a tty sink was needed but could not be set up.
+/// Point the pager at the controlling tty (or stderr if unavailable) when
+/// stdout is redirected; otherwise keep minus's default stdout sink, which the
+/// caller verified is a terminal. Returns `false` only when a tty sink was
+/// needed but could not be set up.
 #[cfg(feature = "minus")]
 pub fn configure_tty_sink(pager: &Pager) -> bool {
     if std::io::stdout().is_terminal() {
         return true;
     }
-    if let Some(tty) = TTY_HANDLE.as_ref().and_then(|tty| tty.try_clone().ok())
+    if let Some(tty) = TTY_OUT.as_ref().and_then(|tty| tty.try_clone().ok())
         && pager.set_output_sink(tty).is_ok()
     {
         return true;
@@ -279,7 +278,7 @@ pub fn external_pager(stdout: ChildStdout, child: Child) {
 
     let mut pager = match cmd
         .stdin(Stdio::from(stdout))
-        .stdout(tty_or_inherit())
+        .stdout(tty_out_or_inherit())
         .env("PG_FORCE_TTY", "true")
         .spawn()
     {
@@ -737,7 +736,7 @@ pub fn external_text(text: &str) {
 
     let mut pager = match cmd
         .stdin(Stdio::piped())
-        .stdout(tty_or_inherit())
+        .stdout(tty_out_or_inherit())
         .env("PG_FORCE_TTY", "true")
         .spawn()
     {

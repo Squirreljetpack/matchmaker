@@ -138,20 +138,19 @@ skip_invalid_lines = true # set false to error on encountering invalid utf-8
 # "ctrl-shift-down" = "PreviewScroll(-1)"
 # "?" = "SwitchPreview"
 # "alt-/" = "NextPreview"
-# "alt-shift-/" = "PrevPreview"
+# "alt-?" = "PrevPreview"
 # "alt-h" = "Help"
-"alt-shift-=" = "ExpandPreview"
-"alt-+" = "ExpandPreview" # A terminal might only transmit alt-shift-=
-"alt-shift-hyphen" = "ShrinkPreview"
+"alt-+" = "ExpandPreview"
+"alt-_" = "ShrinkPreview"
 "alt-j" = "PreviewJump"
 
 # Columns
 "ctrl-." = "NextColumn" # requires keyboard enhancement
-"ctrl-shift-." = "PrevColumn" # requires keyboard enhancement
+"ctrl->" = "PrevColumn" # requires keyboard enhancement
 "alt-." = "NextColumn"
-"alt-shift-." = "PrevColumn"
+"alt->" = "PrevColumn"
 "alt-\\" = "HideColumn"
-"alt-shift-\\" = "UnhideColumn"
+"alt-|" = "UnhideColumn"
 
 "alt-s" = "Sort"
 "alt-n" = "SortNumeric"

@@ -49,7 +49,7 @@ pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
                 cmd.stdin(match stdio_mode {
                     StdioMode::Piped => Stdio::null(),
                     StdioMode::Inherit => Stdio::inherit(),
-                    StdioMode::Tty => cba::broc::tty_or_inherit(),
+                    StdioMode::Tty => cba::broc::tty_in_or_inherit(),
                 });
             }
             match stdio_mode {
@@ -62,8 +62,8 @@ pub fn create_module(lua: &Lua) -> mlua::Result<Table> {
                     cmd.stderr(Stdio::inherit());
                 }
                 StdioMode::Tty => {
-                    cmd.stdout(cba::broc::tty_or_inherit());
-                    cmd.stderr(cba::broc::tty_or_inherit());
+                    cmd.stdout(cba::broc::tty_out_or_inherit());
+                    cmd.stderr(cba::broc::tty_out_or_inherit());
                 }
             }
 

@@ -497,7 +497,7 @@ impl Default for ResultsConfig {
 
             wrap: false,
             min_width: 2,
-            min_width_from_cols: true,
+            min_width_from_cols: false,
             active_column_min_percentage_hint: None,
             max_height: 0,
 

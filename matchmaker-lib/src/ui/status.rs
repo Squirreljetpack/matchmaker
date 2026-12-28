@@ -190,7 +190,6 @@ impl StatusUI {
     /// `i` and `interactive` mark the span as an interaction region. The
     /// marker uses `Modifier::RAPID_BLINK` internally and is removed before
     /// rendering.
-
     pub fn span_from_template(inner: &str) -> Span<'static> {
         use std::str::FromStr;
 

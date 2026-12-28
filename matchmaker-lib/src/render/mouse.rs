@@ -45,7 +45,7 @@ pub(crate) fn handle_mouse<A: ActionExt, T: SSS, D: 'static>(
     match mouse.kind {
         MouseEventKind::Down(button) => {
             emit_click(
-                pos, button, layout, state, picker_ui, footer_ui, &ui, preview_ui, bind_tx,
+                pos, button, layout, state, picker_ui, footer_ui, ui, preview_ui, bind_tx,
             );
         }
         MouseEventKind::ScrollDown

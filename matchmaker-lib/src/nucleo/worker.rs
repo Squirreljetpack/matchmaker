@@ -423,7 +423,11 @@ where
                 .get(column_idx)
                 .copied()
                 .unwrap_or_default();
-            let bit = (column_idx < 64).then(|| 1u64 << column_idx).unwrap_or(0);
+            let bit = if column_idx < 64 {
+                1u64 << column_idx
+            } else {
+                0
+            };
             let is_hidden = !self.match_hidden && (next_hidden & bit) != 0;
             let was_hidden = !self.match_hidden && (prev_hidden & bit) != 0;
 

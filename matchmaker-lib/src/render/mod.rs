@@ -1264,7 +1264,6 @@ fn update_layout_and_state<T: SSS, D: 'static, A: ActionExt>(
     };
 
     let [input, mut status, mut header, mut results] = picker_ui.layout(picker_area);
-    let mut footer = footer;
 
     if picker_ui.status.status_config.show
         && picker_ui.status.status_config.row_connection == RowConnectionStyle::Capped
